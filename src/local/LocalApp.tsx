@@ -274,10 +274,11 @@ function BriefsPage() {
       {jobs && jobs.length > 0 && (
         <div style={{ border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
           {jobs.map((job, i) => (
-            <div
-              key={job.id} onClick={() => navigate(`/briefs/${job.id}`)}
+            <button
+              key={job.id} type="button" onClick={() => navigate(`/briefs/${job.id}`)}
               style={{
                 display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', cursor: 'pointer',
+                width: '100%', textAlign: 'left', font: 'inherit', color: 'inherit', border: 'none',
                 borderTop: i ? '1px solid var(--border)' : 'none', background: 'var(--bg-surface)',
               }}
             >
@@ -288,7 +289,7 @@ function BriefsPage() {
                 </div>
               </div>
               <StatusBadge status={job.status} />
-            </div>
+            </button>
           ))}
         </div>
       )}
