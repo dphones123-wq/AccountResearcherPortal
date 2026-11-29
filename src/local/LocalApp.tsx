@@ -136,7 +136,10 @@ function SetupPage({ onSaved }: { onSaved: (s: SetupStatus) => void }) {
     catch (err) { setError((err as Error).message); }
   }
 
-  const storeLabel = { keychain: 'your macOS Keychain', 'secret-service': 'your system keyring', file: 'a file only your user can read' };
+  const storeLabel: Record<SetupStatus['backend'], string> = {
+    macos: 'your macOS Keychain', 'secret-tool': 'your system keyring',
+    dpapi: 'a file encrypted for your Windows account', file: 'a file only your user can read',
+  };
   return (
     <div style={{ maxWidth: 560 }}>
       <div style={headerStyle}><h1 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>Setup</h1></div>

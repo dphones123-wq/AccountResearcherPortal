@@ -3,7 +3,7 @@
 export type KeyName = 'OPENAI_API_KEY' | 'EXA_API_KEY' | 'PARALLEL_API_KEY' | 'THEIRSTACK_API_KEY';
 
 export interface SetupStatus {
-  backend: 'keychain' | 'secret-service' | 'file';
+  backend: 'macos' | 'secret-tool' | 'dpapi' | 'file';
   ready: boolean;
   keys: Record<KeyName, { label: string; required: boolean; set: boolean }>;
 }
