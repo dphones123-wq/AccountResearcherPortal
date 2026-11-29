@@ -39,6 +39,7 @@ const KEY_HELP: Record<KeyName, { url: string; hint: string }> = {
   EXA_API_KEY: { url: 'https://dashboard.exa.ai/api-keys', hint: 'Finds the people to contact.' },
   PARALLEL_API_KEY: { url: 'https://platform.parallel.ai', hint: 'Optional. Deeper page reading and news.' },
   THEIRSTACK_API_KEY: { url: 'https://app.theirstack.com', hint: 'Optional. Job postings from a jobs database instead of web search.' },
+  APOLLO_API_KEY: { url: 'https://app.apollo.io/#/settings/integrations/api', hint: 'Optional. Contacts and work emails from Apollo; without it, contacts come from Exa.' },
 };
 
 const NAV = [

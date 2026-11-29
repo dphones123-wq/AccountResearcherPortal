@@ -1,6 +1,6 @@
 // Client for the local edition's loopback server (prospect-research/local/server.mjs).
 
-export type KeyName = 'OPENAI_API_KEY' | 'EXA_API_KEY' | 'PARALLEL_API_KEY' | 'THEIRSTACK_API_KEY';
+export type KeyName = 'OPENAI_API_KEY' | 'EXA_API_KEY' | 'PARALLEL_API_KEY' | 'THEIRSTACK_API_KEY' | 'APOLLO_API_KEY';
 
 export interface SetupStatus {
   backend: 'macos' | 'secret-tool' | 'dpapi' | 'file';
