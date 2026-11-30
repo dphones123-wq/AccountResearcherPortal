@@ -133,6 +133,11 @@ function SetupPage({ onSaved }: { onSaved: (s: SetupStatus) => void }) {
     }
   }
   async function clear(key: KeyName) {
+    setDraft(d => {
+      const next = { ...d };
+      delete next[key];
+      return next;
+    });
     try { const next = await saveKeys({ [key]: null }); setStatus(next); onSaved(next); }
     catch (err) { setError((err as Error).message); }
   }

@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import LocalApp from './LocalApp';
 import type { SetupStatus } from './api';
@@ -25,4 +25,40 @@ test('Setup links Parallel directly to its API Keys tab', async () => {
   const links = await screen.findAllByRole('link', { name: 'Get a key' });
   const parallel = links.find(link => link.getAttribute('href')?.startsWith('https://platform.parallel.ai'));
   expect(parallel?.getAttribute('href')).toBe('https://platform.parallel.ai/settings?tab=api-keys');
+});
+
+test('removing a key discards its draft without discarding other pending keys', async () => {
+  const setup: SetupStatus = {
+    backend: 'macos',
+    ready: false,
+    keys: {
+      OPENAI_API_KEY: { label: 'OpenAI', required: true, set: false },
+      EXA_API_KEY: { label: 'Exa', required: true, set: false },
+      PARALLEL_API_KEY: { label: 'Parallel', required: false, set: true },
+      THEIRSTACK_API_KEY: { label: 'TheirStack', required: false, set: false },
+      APOLLO_API_KEY: { label: 'Apollo', required: false, set: false },
+    },
+  };
+  const removed = {
+    ...setup,
+    keys: { ...setup.keys, PARALLEL_API_KEY: { ...setup.keys.PARALLEL_API_KEY, set: false } },
+  };
+  const fetchSetup = vi.fn(async (_path: string, init?: RequestInit) => ({
+    ok: true,
+    json: async () => init?.method === 'PUT' ? removed : setup,
+  }));
+  vi.stubGlobal('fetch', fetchSetup);
+
+  render(<MemoryRouter initialEntries={['/setup']}><LocalApp /></MemoryRouter>);
+  const parallel = await screen.findByLabelText(/^Parallel/);
+  fireEvent.change(parallel, { target: { value: 'parallel-replacement' } });
+  fireEvent.change(screen.getByLabelText(/^Apollo/), { target: { value: 'apollo-draft' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull());
+  expect(parallel).toHaveProperty('value', '');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Save keys' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save keys' })).toHaveProperty('disabled', true));
+  expect(fetchSetup.mock.calls.filter(([, init]) => init?.method === 'PUT').map(([, init]) => JSON.parse(String(init?.body))))
+    .toEqual([{ PARALLEL_API_KEY: null }, { APOLLO_API_KEY: 'apollo-draft' }]);
 });
