@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import LocalApp from './LocalApp';
 import ResearchEditor from './ResearchEditor';
 import type { ResearchConfig } from './api';
 import { diffLines } from './research-draft';
@@ -13,13 +14,18 @@ const base: ResearchConfig = {
   prompts: [{ id: 'prompt', name: 'Sample prompt', group: 'Prompts', defaultText: 'Bundled text', text: 'Saved text' }],
 };
 
+function renderEditor(element = <ResearchEditor />) {
+  const router = createMemoryRouter([{ path: '*', element }], { initialEntries: ['/setup/research'] });
+  return render(<RouterProvider router={router} />);
+}
+
 test('shows full prompts, compares them to the bundled text and saves reset as an edit', async () => {
   const request = vi.fn(async (_path: string, init?: RequestInit) => ({
     ok: true,
     json: async () => init?.method === 'PUT' ? { ...base, revision: 2, prompts: [{ ...base.prompts[0], text: 'Bundled text' }] } : base,
   }));
   vi.stubGlobal('fetch', request);
-  render(<MemoryRouter><ResearchEditor /></MemoryRouter>);
+  renderEditor();
   fireEvent.click(await screen.findByRole('button', { name: 'Prompts & fragments' }));
   expect(screen.getByRole('textbox', { name: 'Prompt text' })).toHaveProperty('value', 'Saved text');
   fireEvent.click(screen.getByRole('button', { name: 'Diff vs. default' }));
@@ -38,7 +44,7 @@ test('adds a product in a draft and surfaces server-side validation without savi
     json: async () => init?.method ? { error: 'Fix validation issues before saving.', issues: [{ id: 'profile', message: 'Product has no evidence list.' }] } : base,
   }));
   vi.stubGlobal('fetch', request);
-  render(<MemoryRouter><ResearchEditor /></MemoryRouter>);
+  renderEditor();
   fireEvent.click(await screen.findByRole('button', { name: '+ Add product' }));
   fireEvent.change(screen.getByRole('textbox', { name: 'Product name' }), { target: { value: 'New product' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
@@ -54,4 +60,23 @@ test('line diff preserves repeated and unchanged lines in order', () => {
     { kind: 'same', text: 'first' }, { kind: 'removed', text: 'repeat' },
     { kind: 'same', text: 'then' }, { kind: 'same', text: 'repeat' }, { kind: 'added', text: 'added' },
   ]);
+});
+
+test('keeps an unsaved draft when main navigation is cancelled and leaves only after confirmation', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => ({
+    ok: true,
+    json: async () => path === '/api/research-config' ? base : { ready: false, keys: {} },
+  })));
+  renderEditor(<LocalApp />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Prompts & fragments' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Prompt text' }), { target: { value: 'Unsaved prompt' } });
+  for (const name of ['New brief', 'Briefs', 'Setup']) {
+    fireEvent.click(screen.getByRole('button', { name, exact: true }));
+    await screen.findByRole('dialog', { name: 'Discard unsaved changes?' });
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByRole('textbox', { name: 'Prompt text' })).toHaveProperty('value', 'Unsaved prompt');
+  }
+  fireEvent.click(screen.getByRole('link', { name: 'Setup' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Discard and leave' }));
+  await screen.findByRole('button', { name: 'Open editor' });
 });

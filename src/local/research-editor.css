@@ -20,6 +20,7 @@
 .re button.re-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
 .re button.re-primary:hover:not(:disabled) { background: var(--accent-hover); }
 .re button.re-remove { margin-top: 10px; color: var(--status-failed-text); }
+.re button.re-danger { color: var(--status-failed-text); }
 .re-nav button { display: block; text-align: left; width: 100%; border-color: transparent; background: transparent; }
 .re-nav button[aria-current="page"] { background: var(--accent-subtle); color: var(--accent); font-weight: 650; }
 .re p.re-note { margin: 12px 0 0; font-size: 12px; }

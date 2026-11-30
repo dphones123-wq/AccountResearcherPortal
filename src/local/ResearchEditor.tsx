@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useBlocker } from 'react-router-dom';
 import usePageTitle from '../hooks/usePageTitle';
 import {
   getResearchConfig, getResearchHistory, getResearchVersion, saveResearchConfig, LocalApiError,
@@ -184,6 +184,7 @@ export default function ResearchEditor() {
   const edits = useMemo(() => base && draft ? promptEdits(base, draft) : {}, [base, draft]);
   const profileChanged = base?.profile !== draft?.profile && JSON.stringify(base?.profile) !== JSON.stringify(draft?.profile);
   const dirty = profileChanged || Object.keys(edits).length > 0;
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
@@ -223,9 +224,7 @@ export default function ResearchEditor() {
   }
   const active = draft?.profile ? section : 'prompts';
   return <div className="re">
-    <div className="re-crumb"><Link to="/setup" onClick={event => {
-      if (dirty && !window.confirm('Leave the editor and discard unsaved changes?')) event.preventDefault();
-    }}>Setup</Link><span aria-hidden="true">›</span><span>Prompts &amp; rules</span></div>
+    <div className="re-crumb"><Link to="/setup">Setup</Link><span aria-hidden="true">›</span><span>Prompts &amp; rules</span></div>
     <header className="re-header"><div>
       <div className="re-eyebrow">Research configuration</div><h1>Prompts &amp; rules</h1>
       <p>Update what Account Researcher knows about your products and how it writes briefs.</p>
@@ -264,6 +263,14 @@ export default function ResearchEditor() {
           <small>{version.savedAt ? new Date(version.savedAt).toLocaleString() : 'Defaults shipped with this app'}{version.revision === base?.revision ? ' · Current' : ''}</small></div>
         <button type="button" disabled={busy || version.revision === base?.revision && !dirty} onClick={() => void restore(version.revision)}>Restore as draft</button>
       </div>)}
+    </dialog>}
+    {blocker.state === 'blocked' && <dialog ref={node => { if (node && !node.open) node.showModal(); }} onCancel={event => { event.preventDefault(); blocker.reset(); }} className="re-history" aria-labelledby="research-discard-title" aria-describedby="research-discard-description">
+      <h2 id="research-discard-title">Discard unsaved changes?</h2>
+      <p id="research-discard-description">Leaving the editor will discard your unsaved edits.</p>
+      <div className="re-actions">
+        <button type="button" autoFocus onClick={blocker.reset}>Keep editing</button>
+        <button type="button" className="re-danger" onClick={blocker.proceed}>Discard and leave</button>
+      </div>
     </dialog>}
   </div>;
 }
