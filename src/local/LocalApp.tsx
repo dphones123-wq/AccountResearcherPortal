@@ -34,13 +34,106 @@ const ghostButton: React.CSSProperties = {
   fontSize: 12, color: 'var(--text-secondary)', cursor: 'pointer', textDecoration: 'none',
 };
 
-const KEY_HELP: Record<KeyName, { url: string; hint: string }> = {
-  OPENAI_API_KEY: { url: 'https://platform.openai.com/api-keys', hint: 'Runs the research and writing. Set a monthly budget on the OpenAI project.' },
-  EXA_API_KEY: { url: 'https://dashboard.exa.ai/api-keys', hint: 'Finds the people to contact.' },
-  PARALLEL_API_KEY: { url: 'https://platform.parallel.ai/settings?tab=api-keys', hint: 'Optional. Deeper page reading and news.' },
-  THEIRSTACK_API_KEY: { url: 'https://app.theirstack.com', hint: 'Optional. Job postings from a jobs database instead of web search.' },
-  APOLLO_API_KEY: { url: 'https://app.apollo.io/#/settings/integrations/api', hint: 'Optional. Contacts and work emails from Apollo; without it, contacts come from Exa.' },
+const KEY_HELP: Record<KeyName, { url: string; hint: string; question: string; about: React.ReactNode }> = {
+  OPENAI_API_KEY: {
+    url: 'https://platform.openai.com/api-keys', hint: 'Runs the research and writing.', question: 'What is this for?',
+    about: <>
+      <p>Does the research reading and writes the brief.</p>
+      <p><b>Cost:</b> about $2.50–3 per brief, billed by OpenAI. Set a monthly budget on your OpenAI project. Accounts whose annual reports run to hundreds of pages cost more.</p>
+    </>,
+  },
+  EXA_API_KEY: {
+    url: 'https://dashboard.exa.ai/api-keys', hint: 'Web search and contacts.', question: 'What is this for?',
+    about: <>
+      <p>Searches the web for the account&apos;s news, reports and pages, and finds the people to contact (name, title, LinkedIn).</p>
+      <p><b>Cost:</b> billed by Exa per search.</p>
+    </>,
+  },
+  PARALLEL_API_KEY: {
+    url: 'https://platform.parallel.ai/settings?tab=api-keys', hint: 'Deeper page reading and news.', question: 'Why is this required?',
+    about: <>
+      <p>Reads the account&apos;s pages and recent news in more depth, and checks that sources really are about this company.</p>
+      <h4>Why it&apos;s required</h4>
+      <ul>
+        <li>Briefs scored 8.0 out of 10 for sales usefulness with Parallel and 7.3 without.</li>
+        <li>Major factual errors fell from 4 to 1 across the 10 test accounts.</li>
+        <li>The biggest gain is on accounts researched in their own language: Parallel&apos;s brief won 8 of 10 blind comparisons.</li>
+      </ul>
+      <h4>Trade-off</h4>
+      <ul>
+        <li>About $0.45 more per brief in OpenAI usage, plus Parallel&apos;s own fees.</li>
+        <li>About 1½ minutes longer per brief.</li>
+      </ul>
+    </>,
+  },
+  THEIRSTACK_API_KEY: {
+    url: 'https://app.theirstack.com', hint: 'Current job postings.', question: 'Do I need this?',
+    about: <>
+      <p>Pulls current job postings from a jobs database, which shows who the account is hiring in design, product and engineering.</p>
+      <h4>With TheirStack</h4>
+      <ul>
+        <li>About 3 live roles per brief instead of 1.</li>
+        <li>Far fewer dead links: 3 of 31 roles had already closed, against 13 of 35 without it.</li>
+        <li>Useful for mapping the design team at English-speaking tech companies.</li>
+      </ul>
+      <h4>Without TheirStack</h4>
+      <ul>
+        <li>Jobs still come from web search, but there are fewer of them and more have already closed.</li>
+        <li>The main pitch is rarely affected: job posts appeared in the &quot;Why now&quot; or &quot;Why Figma&quot; sections only 2 times out of 34.</li>
+        <li>It adds little on non-English accounts, and briefs take about 1½ minutes longer with it.</li>
+      </ul>
+    </>,
+  },
+  APOLLO_API_KEY: {
+    url: 'https://app.apollo.io/#/settings/integrations/api', hint: 'Work emails for your contacts.', question: 'Do I need this?',
+    about: <>
+      <p>Looks up verified work emails for the contacts in your brief.</p>
+      <h4>With Apollo</h4>
+      <ul>
+        <li>Verified work emails: it found 37 across 4 of 6 test accounts.</li>
+        <li>Found more people to contact on 5 of 6 test accounts.</li>
+      </ul>
+      <h4>Without Apollo</h4>
+      <ul>
+        <li>You still get contacts from Exa, with names, titles and LinkedIn profiles, but no emails.</li>
+        <li>You save about 12 Apollo credits per brief.</li>
+      </ul>
+      <p><b>Worth knowing:</b> on some companies Apollo finds few people, or its emails use a different domain from the website. Those emails are dropped rather than shown.</p>
+    </>,
+  },
 };
+
+const popoverStyle: React.CSSProperties = {
+  position: 'absolute', right: 0, top: 22, width: 340, maxWidth: 'calc(100vw - 48px)', zIndex: 10,
+  background: 'var(--bg-elevated)', border: '1px solid var(--border-strong)', borderRadius: 8,
+  padding: '12px 14px', fontSize: 12, lineHeight: 1.55, color: 'var(--text-primary)',
+  boxShadow: '0 8px 24px rgba(0,0,0,0.25)', textAlign: 'left',
+};
+
+function KeyInfo({ id, question, children }: { id: string; question: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const show = open || pinned;
+  const popId = `${id}-info`;
+  return (
+    <span
+      style={{ position: 'relative', marginLeft: 'auto' }}
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) { setOpen(false); setPinned(false); } }}
+      onKeyDown={e => { if (e.key === 'Escape') { setOpen(false); setPinned(false); } }}
+    >
+      <button
+        type="button" aria-expanded={show} aria-controls={popId} onClick={() => setPinned(p => !p)}
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', padding: 0, fontSize: 12, color: 'var(--text-secondary)', cursor: 'pointer' }}
+      >
+        <span aria-hidden style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 14, height: 14, border: '1px solid currentColor', borderRadius: '50%', fontSize: 10, fontWeight: 600 }}>i</span>
+        {question}
+      </button>
+      {show && <div id={popId} role="tooltip" className="key-info" style={popoverStyle}>{children}</div>}
+    </span>
+  );
+}
 
 const NAV = [
   { path: '/submit', label: 'New brief', icon: Send },
@@ -151,7 +244,7 @@ function SetupPage({ onSaved }: { onSaved: (s: SetupStatus) => void }) {
       <div style={headerStyle}><h1 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>Setup</h1></div>
       {status && (
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 20, lineHeight: 1.6 }}>
-          Briefs run on your own API keys. OpenAI and Exa are required. Keys are saved in {storeLabel[status.backend]} and never leave this computer except to call that provider.
+          Briefs run on your own API keys. OpenAI, Exa and Parallel are required; Apollo and TheirStack are optional. Keys are saved in {storeLabel[status.backend]} and never leave this computer except to call that provider.
         </p>
       )}
       {error && <Banner type="error" style={{ marginBottom: 16 }}>{error}</Banner>}
@@ -161,13 +254,16 @@ function SetupPage({ onSaved }: { onSaved: (s: SetupStatus) => void }) {
             const k = status.keys[key];
             return (
               <div key={key} style={{ marginBottom: 18 }}>
-                <label htmlFor={key} style={{ ...labelStyle, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', marginBottom: 6 }}>
+                <label htmlFor={key} style={{ ...labelStyle, display: 'flex', alignItems: 'center', gap: 8, marginBottom: 0 }}>
                   {k.label}
                   <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-tertiary)', border: '1px solid var(--chip-border)', borderRadius: 4, padding: '0 6px' }}>
                     {k.required ? 'Required' : 'Optional'}
                   </span>
                   {k.set && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 12, color: 'var(--status-complete-text)' }}><Check size={12} />Saved</span>}
                 </label>
+                <KeyInfo id={key} question={KEY_HELP[key].question}>{KEY_HELP[key].about}</KeyInfo>
+                </div>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <input
                     id={key} type="password" autoComplete="off" spellCheck={false}
@@ -222,7 +318,7 @@ function SubmitPage({ ready }: { ready: boolean }) {
       <div style={headerStyle}><h1 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>New Research Request</h1></div>
       {!ready && (
         <Banner type="info" style={{ marginBottom: 16 }}>
-          Add your OpenAI and Exa keys in <a href="setup" onClick={e => { e.preventDefault(); navigate('/setup'); }} style={{ color: 'inherit' }}>Setup</a> before running a brief.
+          Add your OpenAI, Exa and Parallel keys in <a href="setup" onClick={e => { e.preventDefault(); navigate('/setup'); }} style={{ color: 'inherit' }}>Setup</a> before running a brief.
         </Banner>
       )}
       {error && <Banner type="error" style={{ marginBottom: 16 }}>{error}</Banner>}

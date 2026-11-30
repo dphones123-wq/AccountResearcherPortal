@@ -13,7 +13,7 @@ test('Setup links Parallel directly to its API Keys tab', async () => {
     keys: {
       OPENAI_API_KEY: { label: 'OpenAI', required: true, set: false },
       EXA_API_KEY: { label: 'Exa', required: true, set: false },
-      PARALLEL_API_KEY: { label: 'Parallel', required: false, set: false },
+      PARALLEL_API_KEY: { label: 'Parallel', required: true, set: false },
       THEIRSTACK_API_KEY: { label: 'TheirStack', required: false, set: false },
       APOLLO_API_KEY: { label: 'Apollo', required: false, set: false },
     },
@@ -61,4 +61,28 @@ test('removing a key discards its draft without discarding other pending keys', 
   await waitFor(() => expect(screen.getByRole('button', { name: 'Save keys' })).toHaveProperty('disabled', true));
   expect(fetchSetup.mock.calls.filter(([, init]) => init?.method === 'PUT').map(([, init]) => JSON.parse(String(init?.body))))
     .toEqual([{ PARALLEL_API_KEY: null }, { APOLLO_API_KEY: 'apollo-draft' }]);
+});
+
+test('each key explains whether you need it in a popover', async () => {
+  const setup: SetupStatus = {
+    backend: 'macos',
+    ready: false,
+    keys: {
+      OPENAI_API_KEY: { label: 'OpenAI', required: true, set: false },
+      EXA_API_KEY: { label: 'Exa', required: true, set: false },
+      PARALLEL_API_KEY: { label: 'Parallel', required: true, set: false },
+      THEIRSTACK_API_KEY: { label: 'TheirStack', required: false, set: false },
+      APOLLO_API_KEY: { label: 'Apollo', required: false, set: false },
+    },
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => setup })));
+
+  render(<MemoryRouter initialEntries={['/setup']}><LocalApp /></MemoryRouter>);
+
+  expect(await screen.findAllByRole('button', { name: /Do I need this\?/ })).toHaveLength(2);
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /Why is this required\?/ }));
+  expect(screen.getByRole('tooltip').textContent).toContain('Major factual errors fell from 4 to 1');
+  fireEvent.keyDown(screen.getByRole('tooltip'), { key: 'Escape' });
+  expect(screen.queryByRole('tooltip')).toBeNull();
 });
