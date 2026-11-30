@@ -87,7 +87,7 @@ test('each key explains whether you need it in a popover', async () => {
   expect(screen.queryByRole('tooltip')).toBeNull();
 
   const apollo = screen.getAllByRole('button', { name: /Do I need this\?/ })[1];
-  fireEvent.mouseEnter(apollo);
+  fireEvent.pointerOver(apollo, { pointerType: 'mouse' });
   expect(screen.getByRole('tooltip').textContent).toContain('Verified work emails');
   fireEvent.click(apollo);
   expect(screen.getByRole('tooltip')).toBeTruthy();
@@ -114,7 +114,7 @@ async function parallelHelpTrigger() {
 
 test('clicking a pinned help trigger closes the popover while still hovered', async () => {
   const trigger = await parallelHelpTrigger();
-  fireEvent.mouseEnter(trigger);
+  fireEvent.pointerOver(trigger, { pointerType: 'mouse' });
   fireEvent.click(trigger);
   expect(trigger.getAttribute('aria-expanded')).toBe('true');
   fireEvent.click(trigger);
@@ -126,7 +126,7 @@ test('Escape dismisses hovered help with focus outside the popover', async () =>
   const trigger = await parallelHelpTrigger();
   const input = screen.getByLabelText(/^Parallel/);
   input.focus();
-  fireEvent.mouseEnter(trigger);
+  fireEvent.pointerOver(trigger, { pointerType: 'mouse' });
   expect(screen.getByRole('tooltip')).toBeTruthy();
   expect(document.activeElement).toBe(input);
   fireEvent.keyDown(input, { key: 'Escape' });
@@ -136,19 +136,50 @@ test('Escape dismisses hovered help with focus outside the popover', async () =>
 
 test('hover help stays open across the bridge until the pointer leaves the panel', async () => {
   const trigger = await parallelHelpTrigger();
-  fireEvent.mouseEnter(trigger);
+  fireEvent.pointerOver(trigger, { pointerType: 'mouse' });
   const panel = screen.getByRole('tooltip');
   const bridge = panel.parentElement!;
   expect(bridge.parentElement).toBe(trigger.parentElement);
   expect(bridge.style.top).toBe('100%');
 
-  fireEvent.mouseOut(trigger, { relatedTarget: bridge });
-  fireEvent.mouseOver(bridge, { relatedTarget: trigger });
+  fireEvent.pointerOut(trigger, { pointerType: 'mouse', relatedTarget: bridge });
+  fireEvent.pointerOver(bridge, { pointerType: 'mouse', relatedTarget: trigger });
   expect(screen.getByRole('tooltip')).toBe(panel);
-  fireEvent.mouseOut(bridge, { relatedTarget: panel });
-  fireEvent.mouseOver(panel, { relatedTarget: bridge });
+  fireEvent.pointerOut(bridge, { pointerType: 'mouse', relatedTarget: panel });
+  fireEvent.pointerOver(panel, { pointerType: 'mouse', relatedTarget: bridge });
   expect(screen.getByRole('tooltip')).toBe(panel);
 
-  fireEvent.mouseLeave(panel);
+  fireEvent.pointerOut(panel, { pointerType: 'mouse' });
+  expect(screen.queryByRole('tooltip')).toBeNull();
+});
+
+test('an outside press dismisses pinned help without moving focus', async () => {
+  const trigger = await parallelHelpTrigger();
+  const input = screen.getByLabelText(/^Parallel/);
+  input.focus();
+  fireEvent.click(trigger);
+  const panel = screen.getByRole('tooltip');
+
+  fireEvent.pointerDown(panel, { pointerType: 'mouse' });
+  expect(screen.getByRole('tooltip')).toBe(panel);
+  fireEvent.pointerDown(input, { pointerType: 'mouse' });
+  expect(document.activeElement).toBe(input);
+  expect(screen.queryByRole('tooltip')).toBeNull();
+});
+
+test.each(['touch', 'pen'])('%s presses toggle help without opening it on hover', async pointerType => {
+  const trigger = await parallelHelpTrigger();
+  fireEvent.pointerOver(trigger, { pointerType });
+  fireEvent.mouseOver(trigger);
+  expect(screen.queryByRole('tooltip')).toBeNull();
+
+  fireEvent.pointerDown(trigger, { pointerType });
+  fireEvent.click(trigger);
+  expect(screen.getByRole('tooltip')).toBeTruthy();
+
+  fireEvent.pointerOut(trigger, { pointerType });
+  fireEvent.pointerOver(trigger, { pointerType });
+  fireEvent.pointerDown(trigger, { pointerType });
+  fireEvent.click(trigger);
   expect(screen.queryByRole('tooltip')).toBeNull();
 });

@@ -1,6 +1,6 @@
 // The local edition: one owner on one laptop, no login, no admin, no credits.
 // Built with VITE_LOCAL_MODE=1 and served by prospect-research/local/server.mjs.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Send, FileText, Settings, Sun, Moon, RefreshCw, ExternalLink, Check } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
@@ -111,20 +111,29 @@ const popoverStyle: React.CSSProperties = {
 };
 
 function KeyInfo({ id, question, children }: { id: string; question: string; children: React.ReactNode }) {
+  const wrapper = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<'closed' | 'hovered' | 'pinned'>('closed');
   const open = mode !== 'closed';
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMode('closed'); };
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.target instanceof Node && !wrapper.current?.contains(e.target)) setMode('closed');
+    };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    };
   }, [open]);
   const popId = `${id}-info`;
   return (
     <div
+      ref={wrapper}
       style={{ display: 'flex', position: 'relative', marginLeft: 'auto' }}
-      onMouseEnter={() => setMode(m => m === 'pinned' ? m : 'hovered')}
-      onMouseLeave={() => setMode(m => m === 'hovered' ? 'closed' : m)}
+      onPointerEnter={e => { if (e.pointerType === 'mouse') setMode(m => m === 'pinned' ? m : 'hovered'); }}
+      onPointerLeave={e => { if (e.pointerType === 'mouse') setMode(m => m === 'hovered' ? 'closed' : m); }}
       onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setMode('closed'); }}
     >
       <button
