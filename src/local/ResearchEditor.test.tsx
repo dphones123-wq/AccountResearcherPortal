@@ -39,19 +39,26 @@ test('shows full prompts, compares them to the bundled text and saves reset as a
 });
 
 test('adds a product in a draft and surfaces server-side validation without saving', async () => {
+  const config = { ...base, profile: { ...base.profile, capabilities: [{ name: 'Existing product' }] } };
   const request = vi.fn(async (_path: string, init?: RequestInit) => ({
     ok: !init?.method,
-    json: async () => init?.method ? { error: 'Fix validation issues before saving.', issues: [{ id: 'profile', message: 'Product has no evidence list.' }] } : base,
+    json: async () => init?.method ? { error: 'Fix validation issues before saving.', issues: [{ id: 'profile', path: 'capabilities.1.evidence', message: 'Product has no evidence list.' }] } : config,
   }));
   vi.stubGlobal('fetch', request);
   renderEditor();
   fireEvent.click(await screen.findByRole('button', { name: '+ Add product' }));
   fireEvent.change(screen.getByRole('textbox', { name: 'Product name' }), { target: { value: 'New product' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Prompts & fragments' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   expect((await screen.findByRole('alert')).textContent).toContain('Product has no evidence list.');
+  expect(screen.getByRole('button', { name: 'Products & capabilities' }).getAttribute('aria-current')).toBe('page');
+  expect(screen.getByRole('textbox', { name: 'Product name' })).toHaveProperty('value', 'New product');
+  const evidence = screen.getByRole('textbox', { name: /Evidence required/ });
+  expect(evidence.getAttribute('aria-invalid')).toBe('true');
+  expect(document.getElementById(evidence.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Product has no evidence list.');
   expect(screen.getByRole('button', { name: 'Save changes' })).toHaveProperty('disabled', true);
-  expect(JSON.parse(String(request.mock.calls[1][1]?.body)).profile.capabilities[0].name).toBe('New product');
-  fireEvent.change(screen.getByRole('textbox', { name: /Evidence required/ }), { target: { value: 'Cited account fact' } });
+  expect(JSON.parse(String(request.mock.calls[1][1]?.body)).profile.capabilities[1].name).toBe('New product');
+  fireEvent.change(evidence, { target: { value: 'Cited account fact' } });
   await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).toHaveProperty('disabled', false));
 });
 
@@ -63,6 +70,9 @@ test('line diff preserves repeated and unchanged lines in order', () => {
 });
 
 test('keeps an unsaved draft when main navigation is cancelled and leaves only after confirmation', async () => {
+  if (!HTMLDialogElement.prototype.showModal) {
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  }
   vi.stubGlobal('fetch', vi.fn(async (path: string) => ({
     ok: true,
     json: async () => path === '/api/research-config' ? base : { ready: false, keys: {} },
@@ -71,7 +81,7 @@ test('keeps an unsaved draft when main navigation is cancelled and leaves only a
   fireEvent.click(await screen.findByRole('button', { name: 'Prompts & fragments' }));
   fireEvent.change(screen.getByRole('textbox', { name: 'Prompt text' }), { target: { value: 'Unsaved prompt' } });
   for (const name of ['New brief', 'Briefs', 'Setup']) {
-    fireEvent.click(screen.getByRole('button', { name, exact: true }));
+    fireEvent.click(screen.getByRole('button', { name }));
     await screen.findByRole('dialog', { name: 'Discard unsaved changes?' });
     fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
     expect(screen.getByRole('textbox', { name: 'Prompt text' })).toHaveProperty('value', 'Unsaved prompt');

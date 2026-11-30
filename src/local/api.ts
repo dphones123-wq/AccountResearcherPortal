@@ -31,7 +31,7 @@ export interface ResearchConfig extends ResearchVersion {
   profile: VendorProfile | null;
   prompts: { id: string; name: string; group: string; defaultText: string; text: string }[];
 }
-export interface ResearchIssue { id: string; message: string }
+export interface ResearchIssue { id: string; message: string; path?: string }
 
 export class LocalApiError extends Error {
   readonly issues: ResearchIssue[];
