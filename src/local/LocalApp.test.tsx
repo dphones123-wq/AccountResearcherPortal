@@ -90,5 +90,46 @@ test('each key explains whether you need it in a popover', async () => {
   fireEvent.mouseEnter(apollo);
   expect(screen.getByRole('tooltip').textContent).toContain('Verified work emails');
   fireEvent.click(apollo);
+  expect(screen.getByRole('tooltip')).toBeTruthy();
+  fireEvent.click(apollo);
+  expect(screen.queryByRole('tooltip')).toBeNull();
+});
+
+async function parallelHelpTrigger() {
+  const setup: SetupStatus = {
+    backend: 'macos',
+    ready: false,
+    keys: {
+      OPENAI_API_KEY: { label: 'OpenAI', required: true, set: false },
+      EXA_API_KEY: { label: 'Exa', required: true, set: false },
+      PARALLEL_API_KEY: { label: 'Parallel', required: true, set: false },
+      THEIRSTACK_API_KEY: { label: 'TheirStack', required: false, set: false },
+      APOLLO_API_KEY: { label: 'Apollo', required: false, set: false },
+    },
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => setup })));
+  render(<MemoryRouter initialEntries={['/setup']}><LocalApp /></MemoryRouter>);
+  return screen.findByRole('button', { name: 'Why is this required?' });
+}
+
+test('clicking a pinned help trigger closes the popover while still hovered', async () => {
+  const trigger = await parallelHelpTrigger();
+  fireEvent.mouseEnter(trigger);
+  fireEvent.click(trigger);
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.click(trigger);
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByRole('tooltip')).toBeNull();
+});
+
+test('Escape dismisses hovered help with focus outside the popover', async () => {
+  const trigger = await parallelHelpTrigger();
+  const input = screen.getByLabelText(/^Parallel/);
+  input.focus();
+  fireEvent.mouseEnter(trigger);
+  expect(screen.getByRole('tooltip')).toBeTruthy();
+  expect(document.activeElement).toBe(input);
+  fireEvent.keyDown(input, { key: 'Escape' });
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
   expect(screen.queryByRole('tooltip')).toBeNull();
 });

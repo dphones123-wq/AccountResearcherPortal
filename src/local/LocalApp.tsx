@@ -111,10 +111,11 @@ const popoverStyle: React.CSSProperties = {
 };
 
 function KeyInfo({ id, question, children }: { id: string; question: string; children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<'closed' | 'hovered' | 'pinned'>('closed');
+  const open = mode !== 'closed';
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMode('closed'); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
@@ -122,12 +123,12 @@ function KeyInfo({ id, question, children }: { id: string; question: string; chi
   return (
     <span
       style={{ position: 'relative', marginLeft: 'auto' }}
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
-      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}
+      onMouseEnter={() => setMode(m => m === 'pinned' ? m : 'hovered')}
+      onMouseLeave={() => setMode(m => m === 'hovered' ? 'closed' : m)}
+      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setMode('closed'); }}
     >
       <button
-        type="button" aria-expanded={open} aria-controls={popId} onClick={() => setOpen(o => !o)}
+        type="button" aria-expanded={open} aria-controls={popId} onClick={() => setMode(m => m === 'pinned' ? 'closed' : 'pinned')}
         style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', padding: 0, fontSize: 12, color: 'var(--text-secondary)', cursor: 'pointer' }}
       >
         <span aria-hidden style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 14, height: 14, border: '1px solid currentColor', borderRadius: '50%', fontSize: 10, fontWeight: 600 }}>i</span>
