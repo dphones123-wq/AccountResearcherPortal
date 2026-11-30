@@ -63,7 +63,7 @@
 .re-errors ul { margin: 4px 0 0; padding-left: 18px; }
 .re-footer { flex-wrap: wrap; border-top: 1px solid var(--border); margin-top: 14px; padding-top: 12px; }
 .re-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.re-history { width: min(520px, 92vw); max-height: 85vh; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg-input); color: var(--text-primary); padding: 16px; }
+.re-history { width: min(520px, 92vw); max-height: 85vh; margin: auto; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg-input); color: var(--text-primary); padding: 16px; }
 .re-history::backdrop { background: rgb(0 0 0 / .38); }
 .re-history > p { margin: 8px 0 12px; }
 .re-version { padding: 8px 0; border-top: 1px solid var(--border); }
