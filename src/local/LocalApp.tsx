@@ -104,7 +104,7 @@ const KEY_HELP: Record<KeyName, { url: string; hint: string; question: string; a
 };
 
 const popoverStyle: React.CSSProperties = {
-  position: 'absolute', right: 0, top: 22, width: 340, maxWidth: 'calc(100vw - 48px)', zIndex: 10,
+  width: 340, maxWidth: 'calc(100vw - 48px)',
   background: 'var(--bg-elevated)', border: '1px solid var(--border-strong)', borderRadius: 8,
   padding: '12px 14px', fontSize: 12, lineHeight: 1.55, color: 'var(--text-primary)',
   boxShadow: '0 8px 24px rgba(0,0,0,0.25)', textAlign: 'left',
@@ -112,25 +112,32 @@ const popoverStyle: React.CSSProperties = {
 
 function KeyInfo({ id, question, children }: { id: string; question: string; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
-  const [pinned, setPinned] = useState(false);
-  const show = open || pinned;
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
   const popId = `${id}-info`;
   return (
     <span
       style={{ position: 'relative', marginLeft: 'auto' }}
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
-      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) { setOpen(false); setPinned(false); } }}
-      onKeyDown={e => { if (e.key === 'Escape') { setOpen(false); setPinned(false); } }}
+      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}
     >
       <button
-        type="button" aria-expanded={show} aria-controls={popId} onClick={() => setPinned(p => !p)}
+        type="button" aria-expanded={open} aria-controls={popId} onClick={() => setOpen(o => !o)}
         style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', padding: 0, fontSize: 12, color: 'var(--text-secondary)', cursor: 'pointer' }}
       >
         <span aria-hidden style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 14, height: 14, border: '1px solid currentColor', borderRadius: '50%', fontSize: 10, fontWeight: 600 }}>i</span>
         {question}
       </button>
-      {show && <div id={popId} role="tooltip" className="key-info" style={popoverStyle}>{children}</div>}
+      {open && (
+        <div style={{ position: 'absolute', right: 0, top: '100%', paddingTop: 6, zIndex: 10 }}>
+          <div id={popId} role="tooltip" className="key-info" style={popoverStyle}>{children}</div>
+        </div>
+      )}
     </span>
   );
 }

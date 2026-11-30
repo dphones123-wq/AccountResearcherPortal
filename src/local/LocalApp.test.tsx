@@ -83,6 +83,12 @@ test('each key explains whether you need it in a popover', async () => {
   expect(screen.queryByRole('tooltip')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /Why is this required\?/ }));
   expect(screen.getByRole('tooltip').textContent).toContain('Major factual errors fell from 4 to 1');
-  fireEvent.keyDown(screen.getByRole('tooltip'), { key: 'Escape' });
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(screen.queryByRole('tooltip')).toBeNull();
+
+  const apollo = screen.getAllByRole('button', { name: /Do I need this\?/ })[1];
+  fireEvent.mouseEnter(apollo);
+  expect(screen.getByRole('tooltip').textContent).toContain('Verified work emails');
+  fireEvent.click(apollo);
   expect(screen.queryByRole('tooltip')).toBeNull();
 });
