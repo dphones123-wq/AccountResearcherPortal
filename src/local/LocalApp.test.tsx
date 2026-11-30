@@ -133,3 +133,22 @@ test('Escape dismisses hovered help with focus outside the popover', async () =>
   expect(trigger.getAttribute('aria-expanded')).toBe('false');
   expect(screen.queryByRole('tooltip')).toBeNull();
 });
+
+test('hover help stays open across the bridge until the pointer leaves the panel', async () => {
+  const trigger = await parallelHelpTrigger();
+  fireEvent.mouseEnter(trigger);
+  const panel = screen.getByRole('tooltip');
+  const bridge = panel.parentElement!;
+  expect(bridge.parentElement).toBe(trigger.parentElement);
+  expect(bridge.style.top).toBe('100%');
+
+  fireEvent.mouseOut(trigger, { relatedTarget: bridge });
+  fireEvent.mouseOver(bridge, { relatedTarget: trigger });
+  expect(screen.getByRole('tooltip')).toBe(panel);
+  fireEvent.mouseOut(bridge, { relatedTarget: panel });
+  fireEvent.mouseOver(panel, { relatedTarget: bridge });
+  expect(screen.getByRole('tooltip')).toBe(panel);
+
+  fireEvent.mouseLeave(panel);
+  expect(screen.queryByRole('tooltip')).toBeNull();
+});

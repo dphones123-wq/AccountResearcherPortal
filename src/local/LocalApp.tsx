@@ -121,8 +121,8 @@ function KeyInfo({ id, question, children }: { id: string; question: string; chi
   }, [open]);
   const popId = `${id}-info`;
   return (
-    <span
-      style={{ position: 'relative', marginLeft: 'auto' }}
+    <div
+      style={{ display: 'flex', position: 'relative', marginLeft: 'auto' }}
       onMouseEnter={() => setMode(m => m === 'pinned' ? m : 'hovered')}
       onMouseLeave={() => setMode(m => m === 'hovered' ? 'closed' : m)}
       onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setMode('closed'); }}
@@ -139,7 +139,7 @@ function KeyInfo({ id, question, children }: { id: string; question: string; chi
           <div id={popId} role="tooltip" className="key-info" style={popoverStyle}>{children}</div>
         </div>
       )}
-    </span>
+    </div>
   );
 }
 
