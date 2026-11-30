@@ -1,0 +1,48 @@
+import type { ProfileValue, ResearchConfig } from './api';
+
+export function cleanProfile(value: ProfileValue): ProfileValue {
+  if (Array.isArray(value)) return value.filter(item => typeof item !== 'string' || item.trim()).map(cleanProfile);
+  if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, cleanProfile(item)]));
+  return value;
+}
+
+export function promptEdits(base: ResearchConfig, draft: ResearchConfig) {
+  const previous = new Map(base.prompts.map(prompt => [prompt.id, prompt.text]));
+  return Object.fromEntries(draft.prompts.filter(prompt => prompt.text !== previous.get(prompt.id)).map(prompt => [prompt.id, prompt.text]));
+}
+
+export function diffLines(defaultText: string, text: string) {
+  if (defaultText === text) return [];
+  const before = defaultText.split('\n');
+  const after = text.split('\n');
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start += 1;
+  let end = 0;
+  while (end < before.length - start && end < after.length - start && before[before.length - end - 1] === after[after.length - end - 1]) end += 1;
+  const a = before.slice(start, before.length - end);
+  const b = after.slice(start, after.length - end);
+  const rows: { kind: 'same' | 'added' | 'removed'; text: string }[] = before.slice(0, start).map(text => ({ kind: 'same', text }));
+  if (a.length * b.length > 1_000_000) {
+    rows.push(...a.map(text => ({ kind: 'removed' as const, text })), ...b.map(text => ({ kind: 'added' as const, text })));
+  } else {
+    const lcs = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
+    for (let i = a.length - 1; i >= 0; i -= 1) {
+      for (let j = b.length - 1; j >= 0; j -= 1) {
+        lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+      }
+    }
+    let i = 0;
+    let j = 0;
+    while (i < a.length || j < b.length) {
+      if (i < a.length && j < b.length && a[i] === b[j]) {
+        rows.push({ kind: 'same', text: a[i] }); i += 1; j += 1;
+      } else if (i < a.length && (j === b.length || lcs[i + 1][j] >= lcs[i][j + 1])) {
+        rows.push({ kind: 'removed', text: a[i++] });
+      } else {
+        rows.push({ kind: 'added', text: b[j++] });
+      }
+    }
+  }
+  if (end) rows.push(...before.slice(-end).map(text => ({ kind: 'same' as const, text })));
+  return rows;
+}

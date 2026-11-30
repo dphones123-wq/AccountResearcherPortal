@@ -1,0 +1,57 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import ResearchEditor from './ResearchEditor';
+import type { ResearchConfig } from './api';
+import { diffLines } from './research-draft';
+
+afterEach(() => vi.unstubAllGlobals());
+
+const base: ResearchConfig = {
+  brainId: 'test', vendorName: 'Example', revision: 1, savedAt: null,
+  profile: { capabilities: [], problems: [], executive_outcomes: ['risk'] },
+  prompts: [{ id: 'prompt', name: 'Sample prompt', group: 'Prompts', defaultText: 'Bundled text', text: 'Saved text' }],
+};
+
+test('shows full prompts, compares them to the bundled text and saves reset as an edit', async () => {
+  const request = vi.fn(async (_path: string, init?: RequestInit) => ({
+    ok: true,
+    json: async () => init?.method === 'PUT' ? { ...base, revision: 2, prompts: [{ ...base.prompts[0], text: 'Bundled text' }] } : base,
+  }));
+  vi.stubGlobal('fetch', request);
+  render(<MemoryRouter><ResearchEditor /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Prompts & fragments' }));
+  expect(screen.getByRole('textbox', { name: 'Prompt text' })).toHaveProperty('value', 'Saved text');
+  fireEvent.click(screen.getByRole('button', { name: 'Diff vs. default' }));
+  expect(screen.getByLabelText('Prompt diff').textContent).toBe('− Bundled text\n+ Saved text\n');
+  fireEvent.click(screen.getByRole('button', { name: 'Reset to default' }));
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('textbox', { name: 'Prompt text' })).toHaveProperty('value', 'Bundled text');
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await screen.findByText('Saved on this computer.');
+  expect(JSON.parse(String(request.mock.calls[1][1]?.body))).toEqual({ revision: 1, prompts: { prompt: 'Bundled text' } });
+});
+
+test('adds a product in a draft and surfaces server-side validation without saving', async () => {
+  const request = vi.fn(async (_path: string, init?: RequestInit) => ({
+    ok: !init?.method,
+    json: async () => init?.method ? { error: 'Fix validation issues before saving.', issues: [{ id: 'profile', message: 'Product has no evidence list.' }] } : base,
+  }));
+  vi.stubGlobal('fetch', request);
+  render(<MemoryRouter><ResearchEditor /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: '+ Add product' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Product name' }), { target: { value: 'New product' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('Product has no evidence list.');
+  expect(screen.getByRole('button', { name: 'Save changes' })).toHaveProperty('disabled', true);
+  expect(JSON.parse(String(request.mock.calls[1][1]?.body)).profile.capabilities[0].name).toBe('New product');
+  fireEvent.change(screen.getByRole('textbox', { name: /Evidence required/ }), { target: { value: 'Cited account fact' } });
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).toHaveProperty('disabled', false));
+});
+
+test('line diff preserves repeated and unchanged lines in order', () => {
+  expect(diffLines('first\nrepeat\nthen\nrepeat', 'first\nthen\nrepeat\nadded')).toEqual([
+    { kind: 'same', text: 'first' }, { kind: 'removed', text: 'repeat' },
+    { kind: 'same', text: 'then' }, { kind: 'same', text: 'repeat' }, { kind: 'added', text: 'added' },
+  ]);
+});
