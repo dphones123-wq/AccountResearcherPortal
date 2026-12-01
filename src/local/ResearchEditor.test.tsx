@@ -319,6 +319,8 @@ test('a review edit to one rule keeps a multi-line rule in one piece', async () 
     signOffLabel="Sign off" confirmLabel="I reviewed it" signOffNote="" />);
   fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
   fireEvent.change(screen.getByRole('textbox', { name: 'Entry 2' }), { target: { value: 'Cite a public source' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add entry' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Entry 3' }), { target: { value: 'Name the customer' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save & approve' }));
-  expect(act).toHaveBeenCalledWith({ id: 'section:hard_rules', action: 'edit_approve', value: [rules[0], 'Cite a public source'] });
+  expect(act).toHaveBeenCalledWith({ id: 'section:hard_rules', action: 'edit_approve', value: [rules[0], 'Cite a public source', 'Name the customer'] });
 });

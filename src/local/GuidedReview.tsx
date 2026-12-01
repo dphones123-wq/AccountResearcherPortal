@@ -43,7 +43,8 @@ function Editor({ item, value, change }: { item: ReviewItem; value: ProfileValue
   if (isLines(value) && [item.current, item.before, value].some(list => isLines(list) && (list as string[]).some(line => line.includes('\n')))) {
     const entries = value as string[];
     return <div className="re-fields">{entries.map((entry, i) => <label key={i}>{`Entry ${i + 1}`}<textarea rows={3} value={entry}
-      onChange={event => change(entries.map((old, j) => j === i ? event.target.value : old))} /></label>)}</div>;
+      onChange={event => change(entries.map((old, j) => j === i ? event.target.value : old))} /></label>)}
+      <button type="button" onClick={() => change([...entries, ''])}>Add entry</button><small>Clear an entry to remove it.</small></div>;
   }
   if (isLines(value)) {
     return <label>{item.id === 'field_rules' ? 'Rules to add (one per line)' : 'One per line'}<textarea rows={Math.min(8, Math.max(3, (value as string[]).length + 1))} value={(value as string[]).join('\n')} onChange={event => change(event.target.value.split('\n'))} /></label>;
