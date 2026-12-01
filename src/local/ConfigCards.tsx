@@ -207,6 +207,21 @@ function Text({ label, path, value, change, className }: { label: string; path: 
     {...messages.length ? { 'aria-invalid': true, 'aria-describedby': id } : {}} /><Problems id={id} messages={messages} /></label>;
 }
 
+function Identifier({ label, path, value, change, create = false }: {
+  label: string; path: string; value: string; change: (id: string) => void; create?: boolean;
+}) {
+  const id = useId();
+  const messages = useMessages(path);
+  const [correcting, setCorrecting] = useState(messages.length > 0);
+  const [text, setText] = useState<string | null>(null);
+  useEffect(() => { if (messages.length) setCorrecting(true); }, [messages.length]);
+  return <label>{label}<input aria-label={label} value={text ?? words(value)} readOnly={!create && !correcting}
+    onChange={event => { setText(event.target.value); change(slug(event.target.value)); }}
+    {...messages.length ? { 'aria-invalid': true, 'aria-describedby': id } : {}} />
+    <Problems id={id} messages={messages} />
+  </label>;
+}
+
 // One column that reads like the pitch: who buys it and why, the value ladder from objective down to feature,
 // then the recommendation criteria folded away. The ID is fixed once the product exists.
 function ProductForm({ card, value, profile, change }: { card: EditCard; value: VendorProfile; profile: VendorProfile; change: (value: VendorProfile) => void }) {
@@ -220,10 +235,6 @@ function ProductForm({ card, value, profile, change }: { card: EditCard; value: 
   const [more, setMore] = useState(later);
   useEffect(() => { if (later) setMore(true); }, [later]);
   const nameMessages = useMessages(`${path}.name`);
-  const idMessages = useMessages(`${path}.id`);
-  // Once validation flags the ID, keep its input until the card closes: the first keystroke clears the issue.
-  const [fixId, setFixId] = useState(idMessages.length > 0);
-  useEffect(() => { if (idMessages.length) setFixId(true); }, [idMessages.length]);
   const derived = card.state === 'added';
   const rename = (name: string) => change({ ...value, name, ...derived && (!str(value.id) || str(value.id) === slug(str(value.name))) ? { id: slug(name) } : {} });
   const problems = array(profile.problems).map(row => str(mapping(row).id)).filter(Boolean).map(id => [id, words(id)] as [string, string]);
@@ -231,9 +242,7 @@ function ProductForm({ card, value, profile, change }: { card: EditCard; value: 
   return <div className="cc-product">
     <label className="cc-name">Product name<input value={str(value.name)} onChange={event => rename(event.target.value)} {...nameMessages.length ? { 'aria-invalid': true } : {}} /></label>
     <Problems id={`${path}-name`} messages={nameMessages} />
-    {fixId
-      ? <Field name="id" path={`${path}.id`} value={str(value.id)} change={id => change({ ...value, id })} />
-      : <p className="cc-id">{derived ? `ID set from the name${str(value.id) ? `: ${str(value.id)}` : ''}` : `ID: ${str(value.id)}`}</p>}
+    <Identifier label="ID" path={`${path}.id`} value={str(value.id)} change={id => change({ ...value, id })} />
     <ChipList label="Who buys it" add="Add a buyer" path={`${path}.buyers`} values={lines(value.buyers)} change={buyers => change({ ...value, buyers })} />
     <Toggles label="Problems it solves" path={`${path}.solves`} options={problems} selected={lines(value.solves)} change={solves => change({ ...value, solves })} />
     <div className="cc-label">How it creates value</div>
@@ -252,6 +261,30 @@ function ProductForm({ card, value, profile, change }: { card: EditCard; value: 
   </div>;
 }
 
+function RecordForm({ card, fields, profile, change }: {
+  card: EditCard; fields: VendorProfile; profile: VendorProfile; change: (value: VendorProfile) => void;
+}) {
+  const driver = card.section === 'urgency_drivers';
+  const identifier = driver ? 'type' : 'id';
+  const { [identifier]: identity, ...rest } = fields;
+  const { raises, ...driverFields } = rest;
+  const proof = card.group === 'proof';
+  const create = card.state === 'added';
+  return <>
+    {identifier in fields && <Identifier label={driver ? 'Type' : create && !proof ? 'Name' : 'ID'}
+      path={`${card.path}.${identifier}`} value={str(identity)} create={create && !proof}
+      change={next => change({ ...fields, [identifier]: next })} />}
+    <Fields path={card.path} item={driver ? driverFields : rest} change={next => {
+      const derive = proof && create && (!identity || identity === slug(str(fields.customer)));
+      change({ ...fields, ...next, ...(derive ? { id: slug(str(next.customer)) } : {}) });
+    }} />
+    {driver && <Toggles label="Raises" path={`${card.path}.raises`} options={array(profile.problems).flatMap(row => {
+      const { id, name } = mapping(row);
+      return id ? [[str(id), str(name) || words(str(id))]] : [];
+    })} selected={lines(raises)} change={next => change({ ...fields, raises: next })} />}
+  </>;
+}
+
 function Card({ card, profile, names, open, start, done, cancel, issues, disabled }: {
   card: EditCard; profile: VendorProfile; names: ReadonlyMap<string, string>; open: boolean; start: () => void; done: () => void; cancel: () => void; issues: ResearchIssue[]; disabled: boolean;
 }) {
@@ -263,7 +296,6 @@ function Card({ card, profile, names, open, start, done, cancel, issues, disable
   const fields = template ? { ...template, ...item } : item;
   const changeFields = (next: ProfileValue) => change(template ? Object.fromEntries(Object.entries(mapping(next))
     .filter(([key, value]) => key in item || !(key in template) || !same(value, template[key]))) : next);
-  const { raises, ...driverFields } = fields;
   return <article className={`gr-card cc-card cc-${card.state}${messages.length ? ' gr-flagged' : ''}`} aria-label={card.title}>
     <div className="re-row gr-card-head">
       <div className="gr-title"><strong>{card.title}</strong>{card.chips.map(chip => <span key={chip} className="gr-chip">{chip}</span>)}</div>
@@ -286,14 +318,7 @@ function Card({ card, profile, names, open, start, done, cancel, issues, disable
     </div>}
     {open && card.set && <div className="gr-edit">
       {card.form === 'product' ? <ProductForm card={card} value={item} profile={profile} change={change} />
-        : card.section === 'urgency_drivers' ? <>
-          <Fields path={card.path} item={driverFields} change={next => changeFields({ ...next, raises })} />
-          <Toggles label="Raises" path={`${card.path}.raises`} options={array(profile.problems).flatMap(row => {
-            const { id, name } = mapping(row);
-            return id ? [[str(id), str(name) || words(str(id))]] : [];
-          })} selected={lines(raises)} change={next => changeFields({ ...fields, raises: next })} />
-        </>
-        : card.form === 'record' ? <Fields path={card.path} item={fields} change={changeFields} />
+        : card.form === 'record' ? <RecordForm card={card} fields={fields} profile={profile} change={changeFields} />
           : card.name === 'executive_outcomes' ? <ChipList label="Executive outcomes" add="Add an outcome" path={card.path} values={lines(card.value)} display={words} change={change} />
           : card.form === 'field' ? <Field name={card.name ?? card.key} path={card.path} value={card.value} change={change} />
             : <label>{card.form === 'prompt' ? 'Prompt text' : 'Rule'}<textarea className={card.form === 'prompt' ? 're-code re-raw' : undefined} rows={card.form === 'prompt' ? 16 : 3}

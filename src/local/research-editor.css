@@ -150,7 +150,6 @@
 .gr-field-name { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; }
 .cc-product { display: grid; gap: 14px; }
 .re .cc-name input { font-size: 18px; font-weight: 600; }
-.re p.cc-id { margin-top: -8px; font-size: 12px; color: var(--text-tertiary); }
 .cc-label { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; }
 .cc-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .re .cc-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border-strong); border-radius: 6px; padding: 3px 9px; background: transparent; color: var(--text-secondary); font-size: 12px; font-weight: 500; text-align: left; }

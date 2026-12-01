@@ -172,6 +172,11 @@ test('profile entries and references are readable without changing the IDs sent 
     expect(slow.getByText(text)).toBeTruthy();
   }
   expect(slow.queryByText('slow_product_delivery')).toBeNull();
+  fireEvent.click(slow.getByRole('button', { name: 'Edit' }));
+  const problemId = slow.getByRole('textbox', { name: 'ID' });
+  expect(problemId).toHaveProperty('value', 'Slow product delivery');
+  expect(problemId).toHaveProperty('readOnly', true);
+  fireEvent.click(slow.getByRole('button', { name: 'Done' }));
   const outcomes = within(screen.getByRole('article', { name: 'Executive outcomes' }));
   expect(outcomes.getAllByRole('listitem').map(item => item.textContent)).toEqual(['Risk', 'Revenue growth']);
   const icp = within(screen.getByRole('article', { name: 'ICP signals' }));
@@ -187,15 +192,23 @@ test('profile entries and references are readable without changing the IDs sent 
   expect(driver.getByText('Qualifies when')).toBeTruthy();
   expect(driver.getByText('Slow product delivery')).toBeTruthy();
   fireEvent.click(driver.getByRole('button', { name: 'Edit' }));
+  expect(driver.getByRole('textbox', { name: 'Type' })).toHaveProperty('value', 'Fixed deadline');
+  expect(driver.getByRole('textbox', { name: 'Type' })).toHaveProperty('readOnly', true);
   expect(driver.getByRole('button', { name: 'Slow product delivery' }).getAttribute('aria-pressed')).toBe('true');
   fireEvent.click(driver.getByRole('button', { name: 'Governance risk' }));
   fireEvent.change(driver.getByRole('textbox', { name: 'Qualifies when' }), { target: { value: 'Confirmed launch date' } });
   fireEvent.click(driver.getByRole('button', { name: 'Done' }));
+  fireEvent.click(screen.getByRole('button', { name: '+ Add urgency driver' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Type' }), { target: { value: 'Customer Launch' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
   fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
   await screen.findByRole('alert');
   const put = request.mock.calls.find(([, init]) => init?.method === 'PUT');
   expect(JSON.parse(String(put?.[1]?.body)).profile).toEqual({
-    ...config.profile, urgency_drivers: [{ type: 'fixed_deadline', qualifies: 'Confirmed launch date', raises: ['slow_product_delivery', 'governance_risk'] }],
+    ...config.profile, urgency_drivers: [
+      { type: 'fixed_deadline', qualifies: 'Confirmed launch date', raises: ['slow_product_delivery', 'governance_risk'] },
+      { type: 'customer_launch', qualifies: '', raises: [] },
+    ],
   });
 });
 
@@ -287,7 +300,7 @@ test('product editing reads as a value story: chips for buyers and problems, ID 
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => config })));
   renderEditor();
   fireEvent.click(within(await screen.findByRole('article', { name: 'Alpha' })).getByRole('button', { name: 'Edit' }));
-  expect(screen.getByText('ID: a')).toBeTruthy();
+  expect(screen.getByRole('textbox', { name: 'ID' })).toHaveProperty('value', 'A');
   fireEvent.click(screen.getByRole('button', { name: 'Remove CDO' }));
   fireEvent.change(screen.getByRole('textbox', { name: 'Add a buyer' }), { target: { value: 'VP Design' } });
   fireEvent.keyDown(screen.getByRole('textbox', { name: 'Add a buyer' }), { key: 'Enter' });
@@ -307,7 +320,7 @@ test('product editing reads as a value story: chips for buyers and problems, ID 
   expect(edits).not.toContain('+ Head of\n');
   fireEvent.click(screen.getByRole('button', { name: '+ Add product' }));
   fireEvent.change(screen.getByRole('textbox', { name: 'Product name' }), { target: { value: 'Dev Mode + Code' } });
-  expect(screen.getByText('ID set from the name: dev_mode_code')).toBeTruthy();
+  expect(screen.getByRole('textbox', { name: 'ID' })).toHaveProperty('value', 'Dev mode code');
 });
 
 test('a product ID flagged by validation stays editable while it is retyped', async () => {
