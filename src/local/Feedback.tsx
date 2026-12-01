@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useBlocker } from 'react-router-dom';
 import usePageTitle from '../hooks/usePageTitle';
 import { getFeedbackStatus, sendFeedback, type FeedbackAttachment, type FeedbackStatus } from './api';
 import './feedback.css';
@@ -28,6 +29,14 @@ export default function Feedback() {
   const [sent, setSent] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const sending = useRef(false);
+  const unsent = !sent && (!!message || !!file || !!fileError);
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => unsent && currentLocation.pathname !== nextLocation.pathname);
+  useEffect(() => {
+    if (!unsent) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [unsent]);
   const load = () => { setError(''); getFeedbackStatus().then(setStatus).catch(() => setError('Could not load feedback. Please try again.')); };
   useEffect(() => { getFeedbackStatus().then(setStatus).catch(() => setError('Could not load feedback. Please try again.')); }, []);
 
@@ -79,5 +88,10 @@ export default function Feedback() {
       <button className="feedback-send" type="submit" disabled={busy || !status?.configured || !!fileError || !message.trim()}>{busy ? 'Sending…' : 'Send feedback'}</button>
       <p className="feedback-help">Sent to the feedback team. Not posted publicly.</p>
     </form>}
+    {blocker.state === 'blocked' && <dialog ref={node => { if (node && !node.open) node.showModal(); }} onCancel={event => { event.preventDefault(); blocker.reset(); }} aria-labelledby="feedback-discard-title" aria-describedby="feedback-discard-description">
+      <h2 id="feedback-discard-title">Discard unsent feedback?</h2>
+      <p id="feedback-discard-description">Leaving this page will discard your message and selected attachment.</p>
+      <div className="feedback-actions"><button type="button" autoFocus onClick={blocker.reset}>Keep editing</button><button type="button" onClick={blocker.proceed}>Discard and leave</button></div>
+    </dialog>}
   </section>;
 }

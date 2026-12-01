@@ -30,3 +30,5 @@
 .feedback-notice, .feedback-success { border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg-surface); padding: 14px; margin-bottom: 18px; }
 .feedback-success h2 { font-size: 16px; }
 .feedback-success button { margin-top: 16px; }
+.local-feedback dialog { max-width: min(420px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); }
+.feedback-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
