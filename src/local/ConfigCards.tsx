@@ -120,13 +120,18 @@ function ChipList({ label, add, path, values, change }: { label: string; add: st
   const id = useId();
   const messages = useMessages(path);
   const [text, setText] = useState('');
-  const commit = () => { if (text.trim()) change([...values, text.trim()]); setText(''); };
+  const commit = (more: string[] = []) => {
+    const added = [text, ...more].map(item => item.trim()).filter(Boolean);
+    if (added.length) change([...values, ...added]);
+    setText('');
+  };
   return <div className="cc-group" role="group" aria-labelledby={`${id}l`}>
     <div id={`${id}l`} className="cc-label">{label}</div>
     <div className="cc-chips">
       {values.map((value, i) => <span key={i} className="cc-chip cc-on">{value}<button type="button" aria-label={`Remove ${value}`} onClick={() => change(values.filter((_, j) => j !== i))}>×</button></span>)}
       <input className="cc-add" aria-label={add} placeholder={`${add}…`} value={text} onChange={event => setText(event.target.value)}
-        onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); commit(); } }} onBlur={commit}
+        onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); commit(); } }} onBlur={() => commit()}
+        onPaste={event => { const pasted = event.clipboardData.getData('text'); if (/[\r\n]/.test(pasted)) { event.preventDefault(); commit(pasted.split(/\r?\n/)); } }}
         {...messages.length ? { 'aria-invalid': true, 'aria-describedby': `${id}e` } : {}} />
     </div>
     <Problems id={`${id}e`} messages={messages} />
