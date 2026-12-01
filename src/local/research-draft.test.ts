@@ -18,4 +18,10 @@ describe('rebaseDraft', () => {
     expect(next.prompts.map(p => p.text)).toEqual(['reviewer edit', 'later']);
     expect(next.profile).toEqual({ vendor: { name: 'Figma' }, icp: 'reviewer edit', platform: 'later' });
   });
+
+  it('treats every draft edit as later when the proposal was reopened without a snapshot', () => {
+    const old = config(1, 'a', { icp: 'old' });
+    const next = rebaseDraft(old, '', config(1, 'mine', { icp: 'mine' }), config(2, 'reviewed', { icp: 'reviewed' }));
+    expect([next.prompts[0].text, next.profile]).toEqual(['mine', { icp: 'mine' }]);
+  });
 });

@@ -50,7 +50,8 @@ export function diffLines(defaultText: string, text: string) {
 // Carries only the edits made after proposing onto the newly activated version, so reviewer
 // edits and removals made during review do not come back as draft changes.
 export function rebaseDraft(old: ResearchConfig, proposed: string, draft: ResearchConfig, activated: ResearchConfig): ResearchConfig {
-  const [proposedProfile, proposedEdits] = JSON.parse(proposed) as [ResearchConfig['profile'] | false, Record<string, string>];
+  // No snapshot (a proposal reopened after reload): every draft edit counts as made after proposing.
+  const [proposedProfile, proposedEdits] = JSON.parse(proposed || '[false, {}]') as [ResearchConfig['profile'] | false, Record<string, string>];
   const oldText = new Map(old.prompts.map(prompt => [prompt.id, prompt.text]));
   const later = new Map(draft.prompts.filter(prompt => prompt.text !== (proposedEdits[prompt.id] ?? oldText.get(prompt.id))).map(prompt => [prompt.id, prompt.text]));
   const prompts = activated.prompts.map(prompt => later.has(prompt.id) ? { ...prompt, text: later.get(prompt.id)! } : prompt);
