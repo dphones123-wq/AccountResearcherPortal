@@ -2,13 +2,14 @@
 // Built with VITE_LOCAL_MODE=1 and served by prospect-research/local/server.mjs.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { Send, FileText, Settings, Sun, Moon, RefreshCw, ExternalLink, Check, Eye } from 'lucide-react';
+import { Send, FileText, Settings, Sun, Moon, RefreshCw, ExternalLink, Check, Eye, MessageSquare } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import Banner from '../components/Banner';
 import StatusBadge from '../components/StatusBadge';
 import usePageTitle from '../hooks/usePageTitle';
 import useWindowWidth from '../hooks/useWindowWidth';
 import ResearchEditor from './ResearchEditor';
+import Feedback from './Feedback';
 import { OnboardingDetail, OnboardingList } from './OnboardingReview';
 import { LANGUAGE_OPTIONS, detectLanguageFromUrl } from '../lib/language-detect';
 import {
@@ -159,6 +160,7 @@ const NAV = [
   { path: '/briefs', label: 'Briefs', icon: FileText },
   { path: '/setup', label: 'Setup', icon: Settings },
   { path: '/tutorial', label: 'Tutorial', icon: Eye },
+  { path: '/feedback', label: 'Feedback', icon: MessageSquare },
 ];
 
 const TUTORIAL_VIDEO = `${import.meta.env.BASE_URL}tutorial/guided-review.mp4`;
@@ -209,7 +211,7 @@ function LocalLayout({ children }: { children: React.ReactNode }) {
   return (
     <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', minHeight: '100vh' }}>
       {isMobile ? (
-        <nav style={{ display: 'flex', gap: 4, padding: 8, borderBottom: '1px solid var(--border)', background: 'var(--bg-sidebar)' }}>
+        <nav style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: 8, borderBottom: '1px solid var(--border)', background: 'var(--bg-sidebar)' }}>
           {items}<div style={{ flex: 1 }} />{themeButton}
         </nav>
       ) : (
@@ -541,6 +543,7 @@ export default function LocalApp() {
         <Route path="/setup/onboarding" element={<OnboardingList />} />
         <Route path="/setup/onboarding/:id" element={<OnboardingDetail />} />
         <Route path="/tutorial" element={<TutorialPage />} />
+        <Route path="/feedback" element={<Feedback />} />
         <Route path="/submit" element={<SubmitPage ready={setup.ready} />} />
         <Route path="/briefs" element={<BriefsPage />} />
         <Route path="/briefs/:id" element={<BriefPage />} />

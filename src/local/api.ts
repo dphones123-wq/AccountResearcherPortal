@@ -60,6 +60,11 @@ export const getJob = (id: string) => call<LocalJob>(`/api/jobs/${encodeURICompo
 export const createJob = (job: { company: string; url: string; language: string }) =>
   call<LocalJob>('/api/jobs', { method: 'POST', body: JSON.stringify(job) });
 export const briefUrl = (id: string) => `/api/jobs/${encodeURIComponent(id)}/brief.pdf`;
+export interface FeedbackStatus { configured: boolean; app_version: string; macos_version: string | null }
+export interface FeedbackAttachment { filename: string; content_type: string; content_base64: string }
+export interface FeedbackInput { type: 'bug' | 'feature'; message: string; attachment?: FeedbackAttachment }
+export const getFeedbackStatus = () => call<FeedbackStatus>('/api/feedback');
+export const sendFeedback = (input: FeedbackInput) => call<{ sent: boolean }>('/api/feedback', { method: 'POST', body: JSON.stringify(input) });
 export const getResearchConfig = () => call<ResearchConfig>('/api/research-config');
 export const getResearchHistory = () => call<{ versions: ResearchVersion[] }>('/api/research-config/versions');
 export const getResearchVersion = (revision: number) => call<ResearchConfig>(`/api/research-config/versions/${revision}`);
