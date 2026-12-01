@@ -51,6 +51,8 @@ export function diffLines(defaultText: string, text: string) {
 // edits and removals made during review do not come back as draft changes.
 type Entry = { id: string };
 const byId = (value: unknown): value is Entry[] => Array.isArray(value) && value.every(e => !!e && typeof e === 'object' && typeof (e as Entry).id === 'string');
+// A list with repeated ids is taken whole, so no entry is lost before validation reports the clash.
+const uniqueIds = (list: Entry[]) => { const ids = list.map(e => e.id).filter(Boolean); return new Set(ids).size === ids.length; };
 // Applies per-entry changes (by id) between two lists onto a third, leaving the other entries as they are there.
 function mergeEntries(before: Entry[], now: Entry[], onto: Entry[]) {
   const was = new Map(before.map(e => [e.id, JSON.stringify(e)]));
@@ -80,7 +82,7 @@ export function rebaseDraft(old: ResearchConfig, proposed: string, draft: Resear
   for (const key of new Set([...Object.keys(before), ...Object.keys(now)])) {
     if (JSON.stringify(before[key]) === JSON.stringify(now[key])) continue;
     if (!(key in now)) delete profile[key];
-    else profile[key] = byId(before[key]) && byId(now[key]) && byId(profile[key]) ? mergeEntries(before[key] as Entry[], now[key] as Entry[], profile[key] as Entry[]) : now[key];
+    else profile[key] = byId(before[key]) && byId(now[key]) && byId(profile[key]) && uniqueIds(now[key] as Entry[]) ? mergeEntries(before[key] as Entry[], now[key] as Entry[], profile[key] as Entry[]) : now[key];
   }
   return { ...activated, prompts, profile: profile as ResearchConfig['profile'] };
 }
