@@ -83,8 +83,9 @@ export interface ReviewSummary {
 export interface ReviewSignoff { by: string; at: string; approved: number; edited: number; removed: number; flagged: number; comments: number }
 export interface ReviewView { items: ReviewItem[]; summary: ReviewSummary; signoff: ReviewSignoff | null; updatedAt: string | null }
 export interface ChangeReview extends ReviewView { baseRevision: number; stale: boolean; createdAt: string }
-export interface OnboardingReview extends ReviewView { id: string; vendorName: string; vendorUrl?: string; installTarget: string | null; installable: boolean }
-export interface OnboardingDraft { id: string; vendorName: string; generatedAt: string; total: number; pending: number; flagged: number; signoff: ReviewSignoff | null }
+export interface OnboardingInstall { revision: number; at: string }
+export interface OnboardingReview extends ReviewView { id: string; vendorName: string; vendorUrl?: string; installTarget: string | null; installable: boolean; installed?: OnboardingInstall | null }
+export interface OnboardingDraft { id: string; vendorName: string; generatedAt: string; total: number; pending: number; flagged: number; signoff: ReviewSignoff | null; installed?: OnboardingInstall | null }
 export type ReviewActionName = 'approve' | 'pending' | 'remove' | 'restore' | 'edit' | 'edit_approve' | 'revert' | 'comment' | 'delete_comment';
 export interface ReviewAction { id: string; action: ReviewActionName; value?: ProfileValue; text?: string; by?: string }
 export interface SignOff { by: string; confirm: boolean }
@@ -104,4 +105,4 @@ export const getOnboarding = (id: string) => call<OnboardingReview>(draftPath(id
 export const onboardingAction = (id: string, action: ReviewAction) => post<OnboardingReview>(`${draftPath(id)}/action`, action);
 export const approveAllOnboarding = (id: string, group?: ReviewGroup) => post<OnboardingReview>(`${draftPath(id)}/approve-all`, { group });
 export const signOffOnboarding = (id: string, signoff: SignOff) => post<OnboardingReview>(`${draftPath(id)}/signoff`, signoff);
-export const installOnboarding = (id: string) => post<{ config: ResearchConfig }>(`${draftPath(id)}/install`, {});
+export const installOnboarding = (id: string) => post<{ config: ResearchConfig; review: OnboardingReview }>(`${draftPath(id)}/install`, {});

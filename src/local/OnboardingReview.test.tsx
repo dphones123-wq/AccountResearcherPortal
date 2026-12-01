@@ -23,6 +23,7 @@ function server({ vendorName = 'Figma', installTarget = 'Figma' } = {}) {
     card('proof:p_acme', 'proof', 'Acme', 'pending', { current: { customer: 'Acme', quote: 'We ship faster', source: 'acme.example/blog' }, chips: ['Third-party'] }),
   ];
   let signoff: OnboardingReview['signoff'] = null;
+  let installed: OnboardingReview['installed'] = null;
   const view = (): OnboardingReview => {
     const pending = items.filter(i => i.review.status === 'pending').length;
     const groups: OnboardingReview['summary']['groups'] = {};
@@ -30,7 +31,7 @@ function server({ vendorName = 'Figma', installTarget = 'Figma' } = {}) {
       const g = groups[i.group] ??= { total: 0, pending: 0, approved: 0, removed: 0 };
       g.total++; g[i.review.status]++;
     }
-    return { id: 'figma-onboarded', vendorName, installTarget, installable: vendorName === installTarget, signoff, updatedAt: null, items: structuredClone(items),
+    return { id: 'figma-onboarded', vendorName, installTarget, installable: vendorName === installTarget, signoff, installed, updatedAt: null, items: structuredClone(items),
       summary: { groups, pending, flagged: items.filter(i => i.flags.length).length, comments: 0, edited: items.filter(i => i.review.edited !== undefined).length,
         removed: items.filter(i => i.review.status === 'removed').length, total: items.length, issues: [], blockers: pending ? ['pending'] : [], ready: !pending } };
   };
@@ -45,7 +46,7 @@ function server({ vendorName = 'Figma', installTarget = 'Figma' } = {}) {
     }
     if (path.endsWith('/approve-all')) for (const i of items) if (!i.flags.length && i.review.status === 'pending' && (!body.group || i.group === body.group)) i.review.status = 'approved';
     if (path.endsWith('/signoff')) signoff = { by: body.by, at: '2026-12-01T00:00:00Z', approved: 3, edited: 0, removed: 0, flagged: 1, comments: 0 };
-    if (path.endsWith('/install')) return { ok: true, json: async () => ({ config: { revision: 4 } }) };
+    if (path.endsWith('/install')) { installed = { revision: 4, at: '2026-12-01T00:00:00Z' }; return { ok: true, json: async () => ({ config: { revision: 4 }, review: view() }) }; }
     return { ok: true, json: async () => view() };
   });
   return { fetch, items };
@@ -90,7 +91,9 @@ test('approve all skips flagged cards, edits persist, remove/restore works and i
   fireEvent.click(within(dialog).getByRole('button', { name: 'Sign off' }));
   await screen.findByText('Signed off by Dana. Install it to use it for future briefs.');
   fireEvent.click(screen.getByRole('button', { name: 'Install profile' }));
-  await screen.findByText(/Installed as version 4/);
+  await screen.findByText(/Installed as version 4\. Future briefs/);
+  expect(screen.getByText('Installed · version 4')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Install profile' })).toHaveProperty('disabled', true);
 });
 
 test('needs-attention filter shows only flagged cards and a draft for another vendor cannot be installed', async () => {
