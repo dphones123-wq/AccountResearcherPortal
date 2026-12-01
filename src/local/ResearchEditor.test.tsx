@@ -326,3 +326,21 @@ test('a review edit to one rule keeps a multi-line rule in one piece', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Save & approve' }));
   expect(act).toHaveBeenCalledWith({ id: 'section:hard_rules', action: 'edit_approve', value: [rules[0], 'Cite a public source', 'Name the customer'] });
 });
+
+test('a list diff shows two entries merged into one multi-line entry', () => {
+  render(<Diff label="Rule edits" before={['Never quote prices', 'Cite a source']} after={['Never quote prices\nCite a source']} />);
+  expect(screen.getByLabelText('Rule edits').textContent).toBe('− Never quote prices\n− Cite a source\n+ Never quote prices ↵ Cite a source\n');
+});
+
+test('restoring a rule while an earlier one is still removed puts it back in its own place', async () => {
+  const config = { ...base, profile: { ...base.profile, hard_rules: ['Rule A', 'Rule B', 'Rule C'] } };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => config })));
+  renderEditor();
+  fireEvent.click(await screen.findByRole('tab', { name: 'Rules & ICP' }));
+  fireEvent.click(within(screen.getAllByRole('article', { name: 'Hard rule' })[0]).getByRole('button', { name: 'Remove' }));
+  fireEvent.click(within(screen.getAllByRole('article', { name: 'Hard rule' })[0]).getByRole('button', { name: 'Remove' }));
+  const b = screen.getAllByRole('article', { name: 'Hard rule' }).find(rule => rule.textContent?.includes('Rule B'))!;
+  fireEvent.click(within(b).getByRole('button', { name: 'Restore' }));
+  const kept = screen.getAllByRole('article', { name: 'Hard rule' }).filter(rule => rule.textContent?.includes('Live'));
+  expect(kept.map(rule => rule.textContent?.includes('Rule B') ? 'B' : 'C')).toEqual(['B', 'C']);
+});
