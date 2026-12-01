@@ -123,9 +123,13 @@ function buildCards(base: ResearchConfig, draft: ResearchConfig, setProfile: (pr
   return { cards, adds };
 }
 
-// A restored row goes back after the draft row that holds its nearest kept live predecessor. Its live index alone
-// is off by one for every earlier live row that is still removed.
-const restoreAt = (matched: number[], li: number) => matched.reduce((at, m, i) => m >= 0 && m < li ? i + 1 : at, 0);
+// A restored row goes back after the draft row holding its nearest kept live predecessor, else before the one holding
+// its nearest kept successor, else at the end. Its live index alone is off by one for every earlier row still removed.
+const restoreAt = (matched: number[], li: number) => {
+  const after = matched.reduce((at, m, i) => m >= 0 && m < li ? i + 1 : at, -1);
+  const before = matched.findIndex(m => m > li);
+  return after >= 0 ? after : before >= 0 ? before : matched.length;
+};
 
 const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 const words = (id: string) => id.split('_').map(word => word === 'ai' ? 'AI' : word).join(' ').replace(/^[a-z]/, char => char.toUpperCase());
