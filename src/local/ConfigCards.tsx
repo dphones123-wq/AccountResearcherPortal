@@ -48,11 +48,12 @@ function buildCards(base: ResearchConfig, draft: ResearchConfig, setProfile: (pr
       const live = array(lp[kind]);
       const idOf = (row: ProfileValue) => str(mapping(row).id);
       const used = new Set<number>();
+      const matched = rows.map(() => -1);
       rows.forEach((row, i) => {
         const id = idOf(row);
         let li = id ? live.findIndex((old, j) => !used.has(j) && idOf(old) === id) : -1;
         if (li < 0 && !id && live[i] !== undefined && !idOf(live[i]) && !used.has(i)) li = i;
-        if (li >= 0) used.add(li);
+        if (li >= 0) { used.add(li); matched[i] = li; }
         const before = li >= 0 ? live[li] : undefined;
         cards.push({ key: `${kind}#${i}`, group, title: '', chips: [], state: stateOf(before, row), value: row, live: before, path: `${kind}.${i}`, form: kind === 'capabilities' ? 'product' : 'record', template: seed,
           set: value => put(kind, rows.map((old, j) => j === i ? value : old)), remove: () => put(kind, rows.filter((_, j) => j !== i)), ...describe(mapping(row)) });
@@ -60,7 +61,7 @@ function buildCards(base: ResearchConfig, draft: ResearchConfig, setProfile: (pr
       live.forEach((row, li) => {
         if (used.has(li)) return;
         cards.push({ key: `${kind}-removed#${li}`, group, title: '', chips: [], state: 'removed', value: row, live: row, path: `${kind}-removed.${li}`, form: 'record',
-          restore: () => put(kind, [...rows.slice(0, li), row, ...rows.slice(li)]), ...describe(mapping(row)) });
+          restore: () => { const at = restoreAt(matched, li); put(kind, [...rows.slice(0, at), row, ...rows.slice(at)]); }, ...describe(mapping(row)) });
       });
       adds[group] = { label, add: () => { put(kind, [...rows, structuredClone(seed)]); return `${kind}#${rows.length}`; } };
     };
@@ -107,7 +108,7 @@ function buildCards(base: ResearchConfig, draft: ResearchConfig, setProfile: (pr
     liveRules.forEach((rule, li) => {
       if (used.has(li)) return;
       cards.push({ key: `hard_rules-removed#${li}`, group: 'rules', title: 'Hard rule', subtitle: rule, chips: [], state: 'removed', value: rule, live: rule, path: `hard_rules-removed.${li}`, form: 'text',
-        restore: () => put('hard_rules', [...rules.slice(0, li), rule, ...rules.slice(li)]) });
+        restore: () => { const at = restoreAt(match, li); put('hard_rules', [...rules.slice(0, at), rule, ...rules.slice(at)]); } });
     });
     adds.rules = { label: '+ Add rule', add: () => { put('hard_rules', [...rules, '']); return `hard_rules#${rules.length}`; } };
     for (const key of Object.keys({ ...lp, ...p })) if (!handled.has(key)) single(key, 'rules', contextTitles[key] ?? title(key), mapping(p[key]) === p[key] ? 'record' : 'field');
@@ -121,6 +122,14 @@ function buildCards(base: ResearchConfig, draft: ResearchConfig, setProfile: (pr
   }
   return { cards, adds };
 }
+
+// A restored row goes back after the draft row holding its nearest kept live predecessor, else before the one holding
+// its nearest kept successor, else at the end. Its live index alone is off by one for every earlier row still removed.
+const restoreAt = (matched: number[], li: number) => {
+  const after = matched.reduce((at, m, i) => m >= 0 && m < li ? i + 1 : at, -1);
+  const before = matched.findIndex(m => m > li);
+  return after >= 0 ? after : before >= 0 ? before : matched.length;
+};
 
 const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 const words = (id: string) => id.split('_').map(word => word === 'ai' ? 'AI' : word).join(' ').replace(/^[a-z]/, char => char.toUpperCase());

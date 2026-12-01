@@ -326,3 +326,42 @@ test('a review edit to one rule keeps a multi-line rule in one piece', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Save & approve' }));
   expect(act).toHaveBeenCalledWith({ id: 'section:hard_rules', action: 'edit_approve', value: [rules[0], 'Cite a public source', 'Name the customer'] });
 });
+
+test('a list diff shows two entries merged into one multi-line entry', () => {
+  render(<Diff label="Rule edits" before={['Never quote prices', 'Cite a source']} after={['Never quote prices\nCite a source']} />);
+  expect(screen.getByLabelText('Rule edits').textContent).toBe('− Never quote prices\n− Cite a source\n+ "Never quote prices\\nCite a source"\n');
+});
+
+test('restoring a rule while an earlier one is still removed puts it back in its own place', async () => {
+  const config = { ...base, profile: { ...base.profile, hard_rules: ['Rule A', 'Rule B', 'Rule C'] } };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => config })));
+  renderEditor();
+  fireEvent.click(await screen.findByRole('tab', { name: 'Rules & ICP' }));
+  fireEvent.click(within(screen.getAllByRole('article', { name: 'Hard rule' })[0]).getByRole('button', { name: 'Remove' }));
+  fireEvent.click(within(screen.getAllByRole('article', { name: 'Hard rule' })[0]).getByRole('button', { name: 'Remove' }));
+  const b = screen.getAllByRole('article', { name: 'Hard rule' }).find(rule => rule.textContent?.includes('Rule B'))!;
+  fireEvent.click(within(b).getByRole('button', { name: 'Restore' }));
+  const kept = screen.getAllByRole('article', { name: 'Hard rule' }).filter(rule => rule.textContent?.includes('Live'));
+  expect(kept.map(rule => rule.textContent?.includes('Rule B') ? 'B' : 'C')).toEqual(['B', 'C']);
+});
+
+test('a list diff shows a newline that replaced literal text', () => {
+  render(<Diff label="Rule edits" before={['A ↵ B']} after={['A\nB']} />);
+  expect(screen.getByLabelText('Rule edits').textContent).toBe('− A ↵ B\n+ "A\\nB"\n');
+});
+
+test('restoring a rule after its predecessor was rewritten puts it after the rewrite', async () => {
+  const config = { ...base, profile: { ...base.profile, hard_rules: ['Never quote prices', 'Cite a source', 'Name the customer'] } };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => config })));
+  renderEditor();
+  fireEvent.click(await screen.findByRole('tab', { name: 'Rules & ICP' }));
+  fireEvent.click(within(screen.getAllByRole('article', { name: 'Hard rule' })[1]).getByRole('button', { name: 'Remove' }));
+  fireEvent.click(within(screen.getAllByRole('article', { name: 'Hard rule' })[0]).getByRole('button', { name: 'Edit' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Rule' }), { target: { value: 'Keep pricing out' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  const cite = screen.getAllByRole('article', { name: 'Hard rule' }).find(rule => rule.textContent?.includes('Cite a source'))!;
+  fireEvent.click(within(cite).getByRole('button', { name: 'Restore' }));
+  const order = screen.getAllByRole('article', { name: 'Hard rule' }).filter(rule => !rule.textContent?.includes('Will be removed'))
+    .map(rule => ['Keep pricing out', 'Cite a source', 'Name the customer'].find(text => rule.textContent?.includes(text)));
+  expect(order).toEqual(['Keep pricing out', 'Cite a source', 'Name the customer']);
+});
