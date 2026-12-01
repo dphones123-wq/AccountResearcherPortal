@@ -247,6 +247,7 @@ function SetupPage({ onSaved }: { onSaved: (s: SetupStatus) => void }) {
   useEffect(() => { getSetup().then(setStatus).catch(e => setError(e.message)); }, []);
 
   const changed = Object.values(draft).some(v => v && v.trim());
+  const [watching, setWatching] = useState(false);
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!changed) return;
@@ -282,7 +283,9 @@ function SetupPage({ onSaved }: { onSaved: (s: SetupStatus) => void }) {
       <section aria-label="Tutorial" style={{ marginBottom: 20, padding: 16, border: '1px solid var(--accent)', borderRadius: 8, background: 'var(--bg-surface)' }}>
         <h2 style={{ fontSize: 15, fontWeight: 600, margin: '0 0 6px' }}>New here? Watch the 3-minute tutorial</h2>
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 12px' }}>See how to review a vendor profile and change prompts and rules, with narration.</p>
-        <button type="button" style={ghostButton} onClick={() => navigate('/tutorial')}><Eye size={14} />Watch tutorial</button>
+        <button type="button" style={ghostButton} aria-expanded={watching} onClick={() => setWatching(on => !on)}><Eye size={14} />{watching ? 'Hide tutorial' : 'Watch tutorial'}</button>
+        {/* Plays here rather than navigating, so keys typed below are not lost. */}
+        {watching && <video controls autoPlay preload="metadata" src={TUTORIAL_VIDEO} style={{ display: 'block', width: '100%', marginTop: 12, borderRadius: 8, border: '1px solid var(--border)' }}>Your browser can't play this video.</video>}
       </section>
       {status && (
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 20, lineHeight: 1.6 }}>
