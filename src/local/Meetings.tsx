@@ -51,6 +51,8 @@ function ExecutivePicker({ company, website, value, onChange }: { company: strin
     input.current?.focus(); setFiltering(false); setOpen(false); setActive(-1);
   }
   function keyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    // IME Enter confirms composed text, not an executive selection.
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     if (event.key === 'Escape' || event.key === 'Tab') { setOpen(false); setActive(-1); return; }
     if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && suggestions.length) {
       event.preventDefault();

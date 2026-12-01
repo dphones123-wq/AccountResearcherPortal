@@ -126,6 +126,22 @@ test('never replaces a selected or manually typed executive on Enter without an 
   expect(fireEvent.keyDown(executive, { key: 'Enter' })).toBe(false);
 });
 
+test('does not intercept IME confirmation or select an executive while composing a name', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => url.startsWith('/api/meeting-executives?') ? executives : { meetings: [] } })));
+  mount(); await screen.findByText('No meeting briefs yet');
+  fireEvent.change(screen.getByLabelText('Company'), { target: { value: 'Monzo' } });
+  fireEvent.change(screen.getByLabelText(/Company website/), { target: { value: 'monzo.com' } });
+  await screen.findByText(/Choose from your saved brief/);
+  const executive = screen.getByRole('combobox');
+  for (const composing of [{ isComposing: true }, { keyCode: 229 }]) {
+    fireEvent.change(executive, { target: { value: 'Mate' } });
+    fireEvent.keyDown(executive, { key: 'ArrowDown' });
+    expect(fireEvent.keyDown(executive, { key: 'Enter', ...composing })).toBe(true);
+    expect(executive).toHaveProperty('value', 'Mate');
+    expect(screen.getByRole('listbox')).toBeTruthy();
+  }
+});
+
 
 test('clears the executive on company changes and ignores stale lookups', async () => {
   let finishOld: (value: unknown) => void = () => {};
