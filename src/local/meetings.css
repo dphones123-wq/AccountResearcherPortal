@@ -1,5 +1,5 @@
 /* Uses the portal's dark/light semantic mapping; no new palette or navigation chrome. */
-.meetings-page { --meeting-brand: #1e3a5f; --meeting-brand-subtle: #e8eef5; --accent: var(--meeting-brand); --accent-subtle: var(--meeting-brand-subtle); --meeting-table-header: var(--bg-elevated); --meeting-table-border: var(--border); max-width: 1100px; font-family: Inter, var(--font); font-size: 14px; line-height: 1.6; }
+.meetings-page { --meeting-brand: #1e3a5f; --meeting-brand-subtle: #e8eef5; --meeting-on-brand: #ffffff; --accent: var(--meeting-brand); --accent-subtle: var(--meeting-brand-subtle); --meeting-table-header: var(--bg-elevated); --meeting-table-border: var(--border); max-width: 1100px; font-family: Inter, var(--font); font-size: 14px; line-height: 1.6; }
 [data-theme="light"] .meetings-page { --meeting-table-header: #faf8f7; --meeting-table-border: #eae6e1; }
 .meeting-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 24px; margin-bottom: 24px; }
 .meeting-header h1 { font-size: 36px; font-weight: 700; line-height: 1.2; margin: 6px 0 10px; }
@@ -29,7 +29,7 @@
 .meeting-optional { font-weight: 400; }
 .meeting-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
 .meeting-button { display: inline-flex; align-items: center; justify-content: center; padding: 8px 14px; min-height: 38px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg-surface); color: var(--text-primary); text-decoration: none; cursor: pointer; font-size: 13px; white-space: normal; text-align: center; }
-.meeting-primary { background: var(--accent); color: var(--bg-app); border-color: var(--accent); font-weight: 600; }
+.meeting-primary { background: var(--accent); color: var(--meeting-on-brand); border-color: var(--accent); font-weight: 600; }
 .meeting-button:disabled { opacity: .5; cursor: not-allowed; }
 .meeting-empty { padding: 28px 0; border-top: 1px solid var(--border); }
 .meeting-list { border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; }
@@ -56,6 +56,8 @@
 .meeting-proof-table td:last-child { min-width: 100px; }
 .meeting-proof-link { display: block; margin-top: 8px; }
 .meeting-panel ul, .meeting-panel ol { padding-left: 20px; }
+.meeting-panel ol { list-style: decimal; }
+.meeting-panel ul { list-style: disc; }
 .meeting-panel li { margin: 10px 0; overflow-wrap: anywhere; }
 .meeting-kind { display: inline-block; border: 1px solid var(--border-strong); border-radius: 4px; color: var(--text-secondary); padding: 0 5px; margin-right: 6px; font-size: 11px; }
 .meetings-page a:not(.meeting-button):not(.meeting-row) { color: var(--text-primary); text-underline-offset: 3px; }
