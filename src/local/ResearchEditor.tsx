@@ -26,8 +26,13 @@ export default function ResearchEditor() {
   const [notice, setNotice] = useState('');
   const [review, setReview] = useState<ChangeReview | null>(null);
   const [reviewing, setReviewing] = useState(false);
+  const [reviewCheck, setReviewCheck] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [replaceReview, setReplaceReview] = useState(false);
   const [proposed, setProposed] = useState('');
-  useEffect(() => { getChangeReview().then(r => setReview(r.review ?? null)).catch(() => undefined); }, []);
+  useEffect(() => {
+    getChangeReview().then(r => { setReview(r.review ?? null); setReviewCheck('ready'); })
+      .catch(() => setReviewCheck('failed'));
+  }, []);
   useEffect(() => {
     let mounted = true;
     getResearchConfig().then(config => { if (mounted) { setBase(config); setDraft(config); } })
@@ -114,7 +119,9 @@ export default function ResearchEditor() {
       <p className="re-proposal-note">Edits here are proposals: nothing changes until you review and sign them off.</p>
     </div>{draft && <div className="re-actions re-header-actions"><span className="re-badge">{draft.vendorName} · On this computer</span>
       {base && !reviewing && <><button type="button" onClick={() => void history()} disabled={busy}>Version history</button>
-        <button type="button" className="re-primary" onClick={() => void propose()} disabled={!dirty || busy || issues.length > 0}>{busy ? 'Working…' : 'Review changes'}</button></>}</div>}</header>
+        <button type="button" className="re-primary" onClick={() => review && !proposed ? setReplaceReview(true) : void propose()}
+          disabled={!dirty || busy || reviewCheck !== 'ready' || issues.length > 0}>{busy ? 'Working…' : 'Review changes'}</button></>}</div>}</header>
+    {reviewCheck === 'failed' && <p role="alert">Could not check for a saved proposal. Reload the editor before proposing changes.</p>}
     {!draft && <p role={error ? 'alert' : 'status'}>{error || 'Loading research configuration…'}</p>}
     {review && !reviewing && <div className="gr-banner" role="status"><span>{review.summary.total} proposed change{review.summary.total === 1 ? '' : 's'} waiting for review{review.stale ? ' (the saved version changed since; discard and propose again)' : ''}.</span>
       <div className="re-actions"><button type="button" className="re-primary" onClick={() => setReviewing(true)}>Open review</button><button type="button" disabled={busy} onClick={() => void discard()}>Discard</button></div></div>}
@@ -139,6 +146,16 @@ export default function ResearchEditor() {
         <ConfigCards base={base} draft={draft} setProfile={updateProfile} setPrompt={updatePrompt} issues={issues} focus={focus} disabled={busy} loaded={loaded} />
       </ValidationIssues.Provider>
     </>}
+    {replaceReview && <dialog ref={node => { if (node && !node.open) node.showModal(); }}
+      onCancel={event => { event.preventDefault(); setReplaceReview(false); }} className="re-history"
+      aria-labelledby="research-replace-title" aria-describedby="research-replace-description">
+      <h2 id="research-replace-title">Replace the saved proposal?</h2>
+      <p id="research-replace-description">This draft started from the active configuration, not the saved proposal. Replacing it will remove any earlier proposed changes and review notes that are not in this draft.</p>
+      <div className="re-actions">
+        <button type="button" autoFocus onClick={() => setReplaceReview(false)}>Keep editing</button>
+        <button type="button" className="re-danger" onClick={() => { setReplaceReview(false); void propose(); }}>Replace proposal</button>
+      </div>
+    </dialog>}
     {versions && <dialog ref={node => { if (node && !node.open) node.showModal(); }} onClose={() => setVersions(null)} className="re-history" aria-labelledby="research-history-title">
       <div className="re-row"><h2 id="research-history-title">Version history</h2><button type="button" onClick={() => setVersions(null)}>Close</button></div>
       <p>Restore a version as a draft, then review and sign it off as a new version.{dirty && ' Restoring will replace your unsaved changes.'}</p>

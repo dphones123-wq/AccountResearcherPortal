@@ -87,6 +87,34 @@ test('prompt edits become a reviewed proposal that activates only after sign-off
   expect(JSON.parse(String(signoff?.[1]?.body))).toEqual({ by: 'Dana', confirm: true });
 });
 
+test('asks before replacing a proposal reopened from a different editing session', async () => {
+  if (!HTMLDialogElement.prototype.showModal) HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  const request = vi.fn(async (path: string, init?: RequestInit) => ({
+    ok: true, json: async () => path === '/api/research-config' ? base
+      : { review: reviewOf(init?.method === 'PUT' ? 'Replacement text' : 'Earlier proposal') },
+  }));
+  vi.stubGlobal('fetch', request);
+  renderEditor();
+  await screen.findByRole('button', { name: 'Open review' });
+  fireEvent.click(screen.getByRole('tab', { name: 'Prompts' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  const text = screen.getByRole('textbox', { name: 'Prompt text' });
+  expect(text).toHaveProperty('value', 'Saved text');
+  fireEvent.change(text, { target: { value: 'Replacement text' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  const propose = screen.getByRole('button', { name: 'Review changes' });
+  const proposals = () => request.mock.calls.filter(([, init]) => init?.method === 'PUT');
+  fireEvent.click(propose);
+  const dialog = await screen.findByRole('dialog', { name: 'Replace the saved proposal?' });
+  expect(proposals()).toHaveLength(0);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+  expect(proposals()).toHaveLength(0);
+  fireEvent.click(propose);
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Replace the saved proposal?' })).getByRole('button', { name: 'Replace proposal' }));
+  expect((await screen.findByLabelText('Sample prompt change')).textContent).toContain('Replacement text');
+  expect(proposals()).toHaveLength(1);
+});
+
 test('adds a product in a draft and surfaces server-side validation without saving', async () => {
   const config = { ...base, profile: { ...base.profile, capabilities: [{ name: 'Existing product' }] } };
   const request = vi.fn(async (_path: string, init?: RequestInit) => ({
