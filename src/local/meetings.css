@@ -46,7 +46,9 @@
 .meeting-sections .meeting-panel:last-child { grid-column: 1 / -1; }
 .meeting-section-wide { grid-column: 1 / -1; }
 .meeting-proof-scroll { overflow-x: auto; border: 1px solid var(--meeting-table-border); border-radius: 8px; }
-.meeting-proof-table { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--bg-input); }
+.meeting-proof-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.meeting-proof-table { width: 100%; min-width: 680px; border-collapse: collapse; font-size: 14px; background: var(--bg-input); }
+.meeting-proof-table th:first-child { min-width: 140px; }
 .meeting-proof-table caption { padding: 12px 24px; text-align: left; caption-side: bottom; }
 .meeting-proof-table thead { background: var(--meeting-table-header); color: var(--text-secondary); font-size: 13px; text-transform: uppercase; }
 .meeting-proof-table th, .meeting-proof-table td { padding: 14px 24px; border-bottom: 1px solid var(--meeting-table-border); text-align: left; vertical-align: top; overflow-wrap: anywhere; }

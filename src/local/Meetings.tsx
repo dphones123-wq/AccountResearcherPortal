@@ -25,7 +25,7 @@ function BriefSection({ title, items, vendor, expanded }: { title: string; items
   const proofs = items.filter(item => item.proof), remaining = items.filter(item => !item.proof);
   return <section className={`meeting-panel${expanded && !['Questions to ask, ranked', 'Two angles'].includes(title) ? ' meeting-section-wide' : ''}`}>
     <h2>{title}{title === 'Proof to bring' && ` (${vendor})`}</h2>
-    {proofs.length > 0 && <div className="meeting-proof-scroll"><table className="tbl meeting-proof-table"><caption className="meeting-hint">Vendor-pack claims, not independently verified results for this buyer.</caption><thead><tr><th scope="col">Customer</th><th scope="col">Claim and caveat</th><th scope="col">Sources</th></tr></thead><tbody>{proofs.map((item, index) => <tr key={index}>
+    {proofs.length > 0 && <div className="meeting-proof-scroll" role="region" aria-label="Seller proof table" tabIndex={0}><table className="tbl meeting-proof-table"><caption className="meeting-hint">Vendor-pack claims, not independently verified results for this buyer.</caption><thead><tr><th scope="col">Customer</th><th scope="col">Claim and caveat</th><th scope="col">Sources</th></tr></thead><tbody>{proofs.map((item, index) => <tr key={index}>
       <th scope="row">{item.proof!.customer}</th><td>{item.text}<p className="meeting-hint">{item.proof!.attribution}</p></td><td><Citations ids={item.source_ids} />{item.proof!.source_urls?.filter(url => /^https?:\/\//i.test(url)).map((url, i) => <a className="meeting-proof-link" href={url} target="_blank" rel="noreferrer" key={url}>Case study{i ? ` ${i + 1}` : ''}</a>)}</td>
     </tr>)}</tbody></table></div>}
     {remaining.length > 0 && <BriefItems items={remaining} ranked={title === 'Questions to ask, ranked'} />}
