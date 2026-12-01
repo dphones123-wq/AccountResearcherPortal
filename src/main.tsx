@@ -1,6 +1,6 @@
 import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter } from 'react-router-dom'
+import { BrowserRouter, createBrowserRouter, RouterProvider } from 'react-router-dom'
 import { ThemeProvider } from './context/ThemeContext'
 import ErrorBoundary from './components/ErrorBoundary'
 import './index.css'
@@ -18,16 +18,17 @@ if (redirectPath) {
   );
 }
 
+const basename = '/AccountResearcherPortal'
+const localRouter = LOCAL_MODE ? createBrowserRouter([{ path: '*', element: <Root /> }], { basename }) : null
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <BrowserRouter basename="/AccountResearcherPortal">
-        <ThemeProvider>
-          <Suspense fallback={null}>
-            <Root />
-          </Suspense>
-        </ThemeProvider>
-      </BrowserRouter>
+      <ThemeProvider>
+        <Suspense fallback={null}>
+          {localRouter ? <RouterProvider router={localRouter} /> : <BrowserRouter basename={basename}><Root /></BrowserRouter>}
+        </Suspense>
+      </ThemeProvider>
     </ErrorBoundary>
   </StrictMode>,
 )

@@ -8,6 +8,8 @@ import Banner from '../components/Banner';
 import StatusBadge from '../components/StatusBadge';
 import usePageTitle from '../hooks/usePageTitle';
 import useWindowWidth from '../hooks/useWindowWidth';
+import ResearchEditor from './ResearchEditor';
+import { OnboardingDetail, OnboardingList } from './OnboardingReview';
 import { LANGUAGE_OPTIONS, detectLanguageFromUrl } from '../lib/language-detect';
 import {
   getSetup, saveKeys, listJobs, getJob, createJob, briefUrl,
@@ -302,6 +304,16 @@ function SetupPage({ onSaved }: { onSaved: (s: SetupStatus) => void }) {
           </button>
         </form>
       )}
+      <section style={{ marginTop: 28, padding: 16, border: '1px solid var(--border)', borderRadius: 8, background: 'var(--bg-surface)' }}>
+        <h2 style={{ fontSize: 15, fontWeight: 600, margin: '0 0 6px' }}>Prompts &amp; rules</h2>
+        <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 12px' }}>Add products, update sales rules, or edit the prompts used in future briefs.</p>
+        <button type="button" style={ghostButton} onClick={() => navigate('/setup/research')}>Open editor</button>
+      </section>
+      <section style={{ marginTop: 12, padding: 16, border: '1px solid var(--border)', borderRadius: 8, background: 'var(--bg-surface)' }}>
+        <h2 style={{ fontSize: 15, fontWeight: 600, margin: '0 0 6px' }}>Onboarding drafts</h2>
+        <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 12px' }}>Review a vendor profile generated from public sources, then sign it off before it is installed.</p>
+        <button type="button" style={ghostButton} onClick={() => navigate('/setup/onboarding')}>Review drafts</button>
+      </section>
     </div>
   );
 }
@@ -499,6 +511,9 @@ export default function LocalApp() {
     <LocalLayout>
       <Routes>
         <Route path="/setup" element={<SetupPage onSaved={setSetup} />} />
+        <Route path="/setup/research" element={<ResearchEditor />} />
+        <Route path="/setup/onboarding" element={<OnboardingList />} />
+        <Route path="/setup/onboarding/:id" element={<OnboardingDetail />} />
         <Route path="/submit" element={<SubmitPage ready={setup.ready} />} />
         <Route path="/briefs" element={<BriefsPage />} />
         <Route path="/briefs/:id" element={<BriefPage />} />
