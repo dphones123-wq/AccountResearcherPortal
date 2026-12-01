@@ -59,7 +59,7 @@ function buildCards(base: ResearchConfig, draft: ResearchConfig, setProfile: (pr
         if (li >= 0) { used.add(li); matched[i] = li; }
       });
       rows.forEach((row, i) => {
-        if (matched[i] < 0 && live[i] !== undefined && !used.has(i) && (section || (!idOf(row) && !idOf(live[i])))) {
+        if (matched[i] < 0 && live[i] !== undefined && !used.has(i) && !idOf(row) && !idOf(live[i])) {
           used.add(i);
           matched[i] = i;
         }

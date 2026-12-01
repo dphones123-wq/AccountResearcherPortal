@@ -211,6 +211,33 @@ test('cards show removals until restored, filter to changes, and add rules in pl
   expect(screen.getAllByRole('article', { name: 'Hard rule' })[0].textContent).toContain('Live');
 });
 
+test.each([
+  ['Problems', '+ Add problem', 'Slow delivery', 'New problem', 'Name'],
+  ['Urgency drivers', '+ Add urgency driver', 'Fixed deadline', 'New urgency driver', 'Type'],
+])('%s keeps a replacement new and the removed entry restorable', async (section, add, original, replacement, field) => {
+  const config = { ...base, profile: {
+    ...base.profile, problems: [{ id: 'slow_delivery', executive_objective: 'Ship faster' }],
+    urgency_drivers: [{ type: 'fixed_deadline', qualifies: 'Launch date', raises: [] }],
+  } };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => config })));
+  renderEditor();
+  fireEvent.click(await screen.findByRole('tab', { name: 'Rules & ICP' }));
+  const cards = within(screen.getByRole('region', { name: section }));
+  const originalCard = () => within(cards.getByRole('article', { name: original }));
+  fireEvent.click(originalCard().getByRole('button', { name: 'Remove' }));
+  fireEvent.click(cards.getByRole('button', { name: add }));
+  const newCard = within(cards.getByRole('article', { name: replacement }));
+  expect(newCard.getByText('New')).toBeTruthy();
+  const input = newCard.getByRole('textbox', { name: field });
+  expect(input).toHaveProperty('readOnly', false);
+  expect(originalCard().getByRole('button', { name: 'Restore' })).toHaveProperty('disabled', true);
+  fireEvent.change(input, { target: { value: 'Replacement entry' } });
+  fireEvent.click(cards.getByRole('button', { name: 'Done' }));
+  expect(within(cards.getByRole('article', { name: 'Replacement entry' })).getByText('New')).toBeTruthy();
+  fireEvent.click(originalCard().getByRole('button', { name: 'Restore' }));
+  expect(originalCard().getByText('Live')).toBeTruthy();
+});
+
 test('profile entries and references are readable without changing the IDs sent for review', async () => {
   const config = { ...base, profile: {
     ...base.profile,
