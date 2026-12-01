@@ -32,4 +32,11 @@ describe('rebaseDraft', () => {
     const activated = config(2, 'a', { capabilities: [{ id: 'a', n: 9 }, { id: 'b', n: 1 }] });
     expect(rebaseDraft(old, proposed, draft, activated).profile).toEqual({ capabilities: [{ id: 'a', n: 9 }, { id: 'b', n: 3 }, { id: 'c', n: 1 }] });
   });
+
+  it('keeps every unfinished new row, even when they share a blank id', () => {
+    const old = config(1, 'a', { capabilities: [{ id: 'a' }] });
+    const draft = config(1, 'a', { capabilities: [{ id: 'a' }, { id: '', n: 1 }, { id: '', n: 2 }] });
+    const next = rebaseDraft(old, JSON.stringify([false, {}]), draft, config(2, 'a', { capabilities: [{ id: 'a' }] }));
+    expect(next.profile).toEqual({ capabilities: [{ id: 'a' }, { id: '', n: 1 }, { id: '', n: 2 }] });
+  });
 });
