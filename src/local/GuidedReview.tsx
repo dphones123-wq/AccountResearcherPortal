@@ -17,8 +17,10 @@ const isLines = (value: ProfileValue | undefined) => Array.isArray(value) && val
 const fieldKey = (item: ReviewItem) => item.id.startsWith('section:') ? item.id.slice(8) : item.id;
 const savedReviewer = () => { try { return localStorage.getItem(REVIEWER_KEY) ?? ''; } catch { return ''; } };
 
-// A newline inside a list entry shows as ↵, so merging or splitting entries is a visible change.
-const plain = (value: ProfileValue | undefined) => isLines(value) ? (value as string[]).map(line => line.replace(/\n/g, ' ↵ ')).join('\n') : textOf(value);
+// A list entry holding a newline (or starting with a quote) shows JSON-quoted, one entry per line, so merging or
+// splitting entries is always a visible change.
+const entry = (line: string) => /\n|^"/.test(line) ? JSON.stringify(line) : line;
+const plain = (value: ProfileValue | undefined) => isLines(value) ? (value as string[]).map(entry).join('\n') : textOf(value);
 const fieldsOf = (value: ProfileValue | undefined, prefix = ''): [string, string][] => isRecord(value)
   ? Object.entries(value).flatMap(([key, item]) => fieldsOf(item, prefix ? `${prefix} › ${title(key)}` : title(key)))
   : [[prefix, plain(value)]];
