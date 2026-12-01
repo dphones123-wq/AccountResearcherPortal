@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import LocalApp from './LocalApp';
 import ResearchEditor from './ResearchEditor';
-import { Diff } from './GuidedReview';
+import GuidedReview, { Diff } from './GuidedReview';
 import type { ChangeReview, ResearchConfig, ReviewItem } from './api';
 import { diffLines } from './research-draft';
 
@@ -310,3 +310,15 @@ test('loading a version while a card is open closes it, so Cancel cannot overwri
   expect(within(loaded).getByRole('button', { name: 'Edit' })).toHaveProperty('disabled', false);
 });
 
+test('a review edit to one rule keeps a multi-line rule in one piece', async () => {
+  const act = vi.fn(async () => true);
+  const rules = ['Never quote prices.\nPoint to the pricing page instead.', 'Cite a source'];
+  const view: ChangeReview = { ...reviewOf('x'), items: [{ id: 'section:hard_rules', group: 'rules', title: 'Hard rules', value: rules, current: rules, before: rules.slice(1),
+    hash: 'h', flags: [], chips: [], removable: true, kind: 'change', review: { status: 'pending', comments: [] } }] };
+  render(<GuidedReview view={view} busy={false} act={act} approveAll={async () => true} signOff={async () => true}
+    signOffLabel="Sign off" confirmLabel="I reviewed it" signOffNote="" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Entry 2' }), { target: { value: 'Cite a public source' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save & approve' }));
+  expect(act).toHaveBeenCalledWith({ id: 'section:hard_rules', action: 'edit_approve', value: [rules[0], 'Cite a public source'] });
+});
