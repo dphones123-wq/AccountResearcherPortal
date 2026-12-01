@@ -1,0 +1,32 @@
+.local-feedback { max-width: 640px; font-size: 13px; }
+.local-feedback header { padding-bottom: 20px; margin-bottom: 24px; border-bottom: 1px solid var(--border); }
+.local-feedback h1 { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
+.local-feedback h2 { font-size: 13px; font-weight: 600; margin: 0 0 6px; }
+.local-feedback p { color: var(--text-secondary); line-height: 1.6; }
+.feedback-fields, .feedback-types { border: 0; margin: 0; padding: 0; min-width: 0; }
+.feedback-types { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+.feedback-types legend { font-weight: 500; margin-bottom: 8px; }
+.feedback-types label { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--border-strong); padding: 10px 12px; border-radius: 6px; cursor: pointer; }
+.feedback-types label:has(input:checked) { border-color: var(--accent); }
+.feedback-types input { accent-color: var(--accent); }
+.feedback-fields > label { display: block; font-weight: 500; margin: 18px 0 7px; }
+.feedback-fields > label span { color: var(--text-secondary); font-weight: 400; }
+.feedback-fields > input, .feedback-fields > textarea { display: block; width: 100%; border: 1px solid var(--border-strong); border-radius: 6px; padding: 9px 12px; background: var(--bg-input); color: var(--text-primary); font: inherit; }
+.feedback-fields > textarea { resize: vertical; min-height: 120px; }
+.local-feedback button { font: inherit; border: 1px solid var(--border-strong); border-radius: 6px; padding: 8px 12px; background: var(--bg-input); color: var(--text-primary); cursor: pointer; }
+.local-feedback button:hover:not(:disabled) { background: var(--bg-elevated); }
+.local-feedback button:disabled { opacity: .5; cursor: not-allowed; }
+.local-feedback input:focus-visible, .local-feedback textarea:focus-visible, .local-feedback button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.local-feedback .feedback-help { font-size: 12px; margin-top: 6px; }
+.feedback-privacy { border-top: 1px solid var(--border); margin: 24px 0 18px; padding-top: 16px; }
+.feedback-privacy p { margin-top: 5px; font-size: 12px; }
+.feedback-privacy strong { font-weight: 500; color: var(--text-primary); }
+.local-feedback .feedback-send { background: var(--accent); color: #fff; border-color: var(--accent); }
+.local-feedback .feedback-send:hover:not(:disabled) { background: var(--accent-hover); }
+.feedback-file { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+.feedback-file span { overflow-wrap: anywhere; min-width: 0; }
+.feedback-error { color: var(--status-failed-text) !important; margin-bottom: 14px; }
+.feedback-error button { margin-left: 8px; }
+.feedback-notice, .feedback-success { border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg-surface); padding: 14px; margin-bottom: 18px; }
+.feedback-success h2 { font-size: 16px; }
+.feedback-success button { margin-top: 16px; }
