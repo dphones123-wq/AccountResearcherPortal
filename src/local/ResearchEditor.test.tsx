@@ -203,3 +203,26 @@ test('record diffs list only the changed fields by name', () => {
   render(<Diff label="Product edits" before={{ name: 'A', value_ladder: { executive_objective: 'Old' } }} after={{ name: 'A', value_ladder: { executive_objective: 'New' } }} />);
   expect(screen.getByRole('group', { name: 'Product edits' }).textContent).toBe('Value ladder › Executive objective− Old\n+ New\n');
 });
+
+test('cancel undoes an add, other cards lock while one is open, and proof cards offer missing fields', async () => {
+  const config = { ...base, profile: { ...base.profile, capabilities: [{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Beta' }],
+    proof_library: [{ id: 'p1', customer: 'Acme', capabilities: ['a'], quote: 'Fast' }] } };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => config })));
+  renderEditor();
+  fireEvent.click(within(await screen.findByRole('article', { name: 'Beta' })).getByRole('button', { name: 'Edit' }));
+  expect(within(screen.getByRole('article', { name: 'Alpha' })).getByRole('button', { name: 'Remove' })).toHaveProperty('disabled', true);
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  fireEvent.click(screen.getByRole('button', { name: '+ Add product' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Product name' }), { target: { value: 'Gamma' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.getAllByRole('article').map(card => card.getAttribute('aria-label'))).not.toContain('Gamma');
+  expect(screen.getByRole('button', { name: 'Review changes' })).toHaveProperty('disabled', true);
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Proof points' }));
+  fireEvent.click(within(screen.getByRole('article', { name: 'Acme' })).getByRole('button', { name: 'Edit' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Metric' }), { target: { value: '2x faster' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  const acme = screen.getByRole('article', { name: 'Acme' });
+  expect(acme.textContent).toContain('2x faster');
+  expect(within(acme).getByRole('group', { name: 'Acme edits' }).textContent).toBe('Metric+ 2x faster\n');
+});

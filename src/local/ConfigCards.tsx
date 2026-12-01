@@ -10,7 +10,7 @@ type Form = 'product' | 'record' | 'field' | 'text' | 'prompt';
 interface EditCard {
   key: string; group: ReviewGroup; title: string; subtitle?: string; chips: string[]; state: State;
   value: ProfileValue; live?: ProfileValue; path: string; form: Form; name?: string; promptId?: string; defaultText?: string;
-  set?: (value: ProfileValue) => void; remove?: () => void; restore?: () => void;
+  set?: (value: ProfileValue) => void; remove?: () => void; restore?: () => void; template?: VendorProfile;
 }
 const ladder = { feature: '', team_change: '', operational_outcome: '', business_outcome: [], executive_objective: '' };
 const product = { name: '', id: '', solves: [], buyers: [], value_ladder: ladder, evidence: [], not_when: '' };
@@ -54,7 +54,7 @@ function buildCards(base: ResearchConfig, draft: ResearchConfig, setProfile: (pr
         if (li < 0 && !id && live[i] !== undefined && !idOf(live[i]) && !used.has(i)) li = i;
         if (li >= 0) used.add(li);
         const before = li >= 0 ? live[li] : undefined;
-        cards.push({ key: `${kind}#${i}`, group, title: '', chips: [], state: stateOf(before, row), value: row, live: before, path: `${kind}.${i}`, form: kind === 'capabilities' ? 'product' : 'record',
+        cards.push({ key: `${kind}#${i}`, group, title: '', chips: [], state: stateOf(before, row), value: row, live: before, path: `${kind}.${i}`, form: kind === 'capabilities' ? 'product' : 'record', template: seed,
           set: value => put(kind, rows.map((old, j) => j === i ? value : old)), remove: () => put(kind, rows.filter((_, j) => j !== i)), ...describe(mapping(row)) });
       });
       live.forEach((row, li) => {
@@ -133,14 +133,17 @@ function Summary({ value }: { value: ProfileValue }) {
     <div key={key}><dt>{title(key)}</dt><dd>{text(item)}</dd></div>)}</dl>;
 }
 
-function Card({ card, profile, open, setOpen, issues, disabled }: {
-  card: EditCard; profile: VendorProfile; open: boolean; setOpen: (open: boolean) => void; issues: ResearchIssue[]; disabled: boolean;
+function Card({ card, profile, open, start, done, cancel, issues, disabled }: {
+  card: EditCard; profile: VendorProfile; open: boolean; start: () => void; done: () => void; cancel: () => void; issues: ResearchIssue[]; disabled: boolean;
 }) {
-  const [snapshot, setSnapshot] = useState<ProfileValue | undefined>(undefined);
   const messages = issues.filter(issue => covers(card, issue)).map(issue => issue.message);
-  const start = () => { setSnapshot(structuredClone(card.value)); setOpen(true); };
   const change = (value: ProfileValue) => card.set?.(value);
   const item = mapping(card.value);
+  // Blank template fields are offered for editing, but only kept once filled in.
+  const template = card.template;
+  const fields = template ? { ...template, ...item } : item;
+  const changeFields = (next: ProfileValue) => change(template ? Object.fromEntries(Object.entries(mapping(next))
+    .filter(([key, value]) => key in item || !(key in template) || !same(value, template[key]))) : next);
   return <article className={`gr-card cc-card cc-${card.state}${messages.length ? ' gr-flagged' : ''}`} aria-label={card.title}>
     <div className="re-row gr-card-head">
       <div className="gr-title"><strong>{card.title}</strong>{card.chips.map(chip => <span key={chip} className="gr-chip">{chip}</span>)}</div>
@@ -158,14 +161,14 @@ function Card({ card, profile, open, setOpen, issues, disabled }: {
       {card.form === 'prompt' ? <pre className="re-code">{str(card.value)}</pre> : <Summary value={card.value} />}</details>}
     {open && card.set && <div className="gr-edit">
       {card.form === 'product' ? <ProductForm card={card} value={item} profile={profile} change={change} />
-        : card.form === 'record' ? <Fields path={card.path} item={item} change={change} />
+        : card.form === 'record' ? <Fields path={card.path} item={fields} change={changeFields} />
           : card.form === 'field' ? <Field name={card.name ?? card.key} path={card.path} value={card.value} change={change} />
             : <label>{card.form === 'prompt' ? 'Prompt text' : 'Rule'}<textarea className={card.form === 'prompt' ? 're-code re-raw' : undefined} rows={card.form === 'prompt' ? 16 : 3}
               spellCheck={card.form !== 'prompt'} value={str(card.value)} onChange={event => change(event.target.value)} /></label>}
       {card.form === 'prompt' && <p className="re-note">This is the full source template. The app fills placeholders with account data at run time.</p>}
       <div className="re-actions">
-        <button type="button" className="re-primary" onClick={() => setOpen(false)}>Done</button>
-        <button type="button" onClick={() => { if (snapshot !== undefined) change(snapshot); setOpen(false); }}>Cancel</button>
+        <button type="button" className="re-primary" onClick={done}>Done</button>
+        <button type="button" onClick={cancel}>Cancel</button>
       </div>
     </div>}
     {!open && <div className="re-actions gr-card-actions">
@@ -189,7 +192,17 @@ export default function ConfigCards({ base, draft, setProfile, setPrompt, issues
   const [tab, setTab] = useState<ReviewGroup | undefined>(undefined);
   const active = tab && groups.includes(tab) ? tab : groups[0];
   const [changedOnly, setChangedOnly] = useState(false);
-  const [open, setOpen] = useState<string | null>(null);
+  // The draft as it was when editing began: Cancel puts it back, so it also undoes an Add. While a card is
+  // open the other cards are locked, because removing or restoring one would shift the open card's index.
+  const [editing, setEditing] = useState<{ key: string; profile: VendorProfile | null; prompts: Map<string, string> } | null>(null);
+  const open = editing?.key ?? null;
+  const snapshot = () => ({ profile: structuredClone(draft.profile), prompts: new Map(draft.prompts.map(prompt => [prompt.id, prompt.text])) });
+  const setOpen = (key: string | null, saved = snapshot()) => setEditing(key ? { key, ...saved } : null);
+  const cancel = (card: EditCard) => {
+    if (editing && card.promptId) setPrompt(card.promptId, editing.prompts.get(card.promptId) ?? '');
+    else if (editing?.profile) setProfile(editing.profile);
+    setOpen(null);
+  };
   useEffect(() => {
     const card = focus && cards.find(entry => covers(entry, focus.issue));
     if (card) { setTab(card.group); setChangedOnly(false); setOpen(card.key); }
@@ -205,10 +218,11 @@ export default function ConfigCards({ base, draft, setProfile, setPrompt, issues
     })}</div>
     <div className="re-row gr-toolbar">
       <label className="gr-check"><input type="checkbox" checked={changedOnly} onChange={event => setChangedOnly(event.target.checked)} /> Changed only</label>
-      {add && <button type="button" className="re-primary" disabled={disabled} onClick={() => { setChangedOnly(false); setOpen(add.add()); }}>{add.label}</button>}
+      {add && <button type="button" className="re-primary" disabled={disabled} onClick={() => { const saved = snapshot(); setChangedOnly(false); setOpen(add.add(), saved); }}>{add.label}</button>}
     </div>
     <div className="gr-cards">
-      {shown.map(card => <Card key={card.key} card={card} profile={draft.profile ?? {}} open={open === card.key} setOpen={on => setOpen(on ? card.key : null)} issues={issues} disabled={disabled} />)}
+      {shown.map(card => <Card key={card.key} card={card} profile={draft.profile ?? {}} open={open === card.key} start={() => setOpen(card.key)} done={() => setOpen(null)}
+        cancel={() => cancel(card)} issues={issues} disabled={disabled || (open !== null && open !== card.key)} />)}
       {!shown.length && <p className="gr-empty">{changedOnly ? 'Nothing in this section has changed.' : 'Nothing in this section yet.'}</p>}
     </div>
   </div>;

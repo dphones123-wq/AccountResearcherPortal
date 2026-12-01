@@ -22,7 +22,8 @@ const fieldsOf = (value: ProfileValue | undefined, prefix = ''): [string, string
   ? Object.entries(value).flatMap(([key, item]) => fieldsOf(item, prefix ? `${prefix} › ${title(key)}` : title(key)))
   : [[prefix, plain(value)]];
 const Lines = ({ before, after, label }: { before: string; after: string; label?: string }) =>
-  <pre className="re-diff re-code gr-diff" aria-label={label}>{diffLines(before, after).map((line, i) =>
+  <pre className="re-diff re-code gr-diff" aria-label={label}>{diffLines(before, after)
+    .filter(line => line.text || line.kind === 'same' || (line.kind === 'removed' ? before : after) !== '').map((line, i) =>
     <span key={i} className={line.kind === 'added' ? 're-added' : line.kind === 'removed' ? 're-removed' : undefined}>{line.kind === 'added' ? '+ ' : line.kind === 'removed' ? '− ' : '  '}{line.text}{'\n'}</span>)}</pre>;
 
 // Records (products, proof, personas) show only the fields that changed, by name, instead of a JSON diff.
