@@ -24,4 +24,12 @@ describe('rebaseDraft', () => {
     const next = rebaseDraft(old, '', config(1, 'mine', { icp: 'mine' }), config(2, 'reviewed', { icp: 'reviewed' }));
     expect([next.prompts[0].text, next.profile]).toEqual(['mine', { icp: 'mine' }]);
   });
+
+  it('merges list entries by id so a reviewer edit to another entry survives', () => {
+    const old = config(1, 'a', { capabilities: [{ id: 'a', n: 1 }, { id: 'b', n: 1 }] });
+    const proposed = JSON.stringify([{ capabilities: [{ id: 'a', n: 2 }, { id: 'b', n: 1 }] }, {}]);
+    const draft = config(1, 'a', { capabilities: [{ id: 'a', n: 2 }, { id: 'b', n: 3 }, { id: 'c', n: 1 }] });
+    const activated = config(2, 'a', { capabilities: [{ id: 'a', n: 9 }, { id: 'b', n: 1 }] });
+    expect(rebaseDraft(old, proposed, draft, activated).profile).toEqual({ capabilities: [{ id: 'a', n: 9 }, { id: 'b', n: 3 }, { id: 'c', n: 1 }] });
+  });
 });

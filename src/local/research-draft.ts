@@ -49,6 +49,18 @@ export function diffLines(defaultText: string, text: string) {
 
 // Carries only the edits made after proposing onto the newly activated version, so reviewer
 // edits and removals made during review do not come back as draft changes.
+type Entry = { id: string };
+const byId = (value: unknown): value is Entry[] => Array.isArray(value) && value.every(e => !!e && typeof e === 'object' && typeof (e as Entry).id === 'string');
+// Applies per-entry changes (by id) between two lists onto a third, leaving the other entries as they are there.
+function mergeEntries(before: Entry[], now: Entry[], onto: Entry[]) {
+  const was = new Map(before.map(e => [e.id, JSON.stringify(e)]));
+  const changed = new Map(now.filter(e => was.get(e.id) !== JSON.stringify(e)).map(e => [e.id, e]));
+  const kept = new Set(now.map(e => e.id));
+  const out = onto.filter(e => !was.has(e.id) || kept.has(e.id)).map(e => changed.get(e.id) ?? e);
+  for (const e of changed.values()) if (!out.some(o => o.id === e.id)) out.push(e);
+  return out;
+}
+
 export function rebaseDraft(old: ResearchConfig, proposed: string, draft: ResearchConfig, activated: ResearchConfig): ResearchConfig {
   // No snapshot (a proposal reopened after reload): every draft edit counts as made after proposing.
   const [proposedProfile, proposedEdits] = JSON.parse(proposed || '[false, {}]') as [ResearchConfig['profile'] | false, Record<string, string>];
@@ -61,7 +73,8 @@ export function rebaseDraft(old: ResearchConfig, proposed: string, draft: Resear
   const profile: Record<string, unknown> = { ...activated.profile };
   for (const key of new Set([...Object.keys(before), ...Object.keys(now)])) {
     if (JSON.stringify(before[key]) === JSON.stringify(now[key])) continue;
-    if (key in now) profile[key] = now[key]; else delete profile[key];
+    if (!(key in now)) delete profile[key];
+    else profile[key] = byId(before[key]) && byId(now[key]) && byId(profile[key]) ? mergeEntries(before[key] as Entry[], now[key] as Entry[], profile[key] as Entry[]) : now[key];
   }
   return { ...activated, prompts, profile: profile as ResearchConfig['profile'] };
 }
