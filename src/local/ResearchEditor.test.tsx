@@ -66,6 +66,7 @@ test('prompt edits become a reviewed proposal that activates only after sign-off
   fireEvent.change(screen.getByRole('textbox', { name: 'Comment' }), { target: { value: 'Checked with the team' } });
   fireEvent.click(screen.getByRole('button', { name: 'Add comment' }));
   await screen.findByText('Checked with the team');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Sign off and activate…' })).toHaveProperty('disabled', false));
   fireEvent.click(screen.getByRole('button', { name: 'Sign off and activate…' }));
   const dialog = await screen.findByRole('dialog', { name: 'Sign off and activate' }, { timeout: 3000 });
   expect(dialog.textContent).toContain('1 item still pending');
@@ -74,6 +75,7 @@ test('prompt edits become a reviewed proposal that activates only after sign-off
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
   await screen.findByText('Approved');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Sign off and activate…' })).toHaveProperty('disabled', false));
   fireEvent.click(screen.getByRole('button', { name: 'Sign off and activate…' }));
   const ready = await screen.findByRole('dialog', { name: 'Sign off and activate' }, { timeout: 3000 });
   fireEvent.change(within(ready).getByRole('textbox', { name: 'Your name' }), { target: { value: 'Dana' } });

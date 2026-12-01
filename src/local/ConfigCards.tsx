@@ -297,17 +297,17 @@ export default function ConfigCards({ base, draft, setProfile, setPrompt, issues
   const [changedOnly, setChangedOnly] = useState(false);
   // The draft as it was when editing began: Cancel puts it back, so it also undoes an Add. While a card is
   // open the other cards are locked, because removing or restoring one would shift the open card's index.
-  const [editing, setEditing] = useState<{ key: string; profile: VendorProfile | null; prompts: Map<string, string> } | null>(null);
+  // A version loaded into the draft (`loaded` changes) closes the open card: its snapshot is of the replaced draft.
+  const [opened, setEditing] = useState<{ key: string; loaded: number; profile: VendorProfile | null; prompts: Map<string, string> } | null>(null);
+  const editing = opened?.loaded === loaded ? opened : null;
   const open = editing?.key ?? null;
   const snapshot = () => ({ profile: structuredClone(draft.profile), prompts: new Map(draft.prompts.map(prompt => [prompt.id, prompt.text])) });
-  const setOpen = (key: string | null, saved = snapshot()) => setEditing(key ? { key, ...saved } : null);
+  const setOpen = (key: string | null, saved = snapshot()) => setEditing(key ? { key, loaded, ...saved } : null);
   const cancel = (card: EditCard) => {
     if (editing && card.promptId) setPrompt(card.promptId, editing.prompts.get(card.promptId) ?? '');
     else if (editing?.profile) setProfile(editing.profile);
     setOpen(null);
   };
-  // A version loaded into the draft replaces what the open card's snapshot was taken from.
-  useEffect(() => setEditing(null), [loaded]);
   useEffect(() => {
     const card = focus && cards.find(entry => covers(entry, focus.issue));
     if (card) { setTab(card.group); setChangedOnly(false); setOpen(card.key); }
