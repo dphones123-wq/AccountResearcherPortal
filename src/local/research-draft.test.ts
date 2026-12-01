@@ -83,4 +83,11 @@ describe('rebaseDraft', () => {
     const next = rebaseDraft(old, proposed, config(1, 'a', { icp: 'old' }), config(2, 'p', { icp: 'new' }));
     expect([next.prompts[0].text, next.profile]).toEqual(['a', { icp: 'old' }]);
   });
+  it('a restored draft stays the restored version even where review edited fields the proposal did not touch', () => {
+    const old = config(1, 'a', { capabilities: [{ id: 'd', name: 'Design', not_when: 'x' }] });
+    const proposed = JSON.stringify([{ capabilities: [{ id: 'd', name: 'Design Pro', not_when: 'x' }] }, {}]);
+    const activated = config(2, 'a', { capabilities: [{ id: 'd', name: 'Design Pro', not_when: 'reviewer' }] });
+    const next = rebaseDraft(old, proposed, config(1, 'a', { capabilities: [{ id: 'd', name: 'Design', not_when: 'x' }] }), activated);
+    expect([next.revision, next.profile]).toEqual([2, old.profile]);
+  });
 });
