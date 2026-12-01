@@ -54,13 +54,17 @@ const byId = (value: unknown): value is Entry[] => Array.isArray(value) && value
 // Applies per-entry changes (by id) between two lists onto a third, leaving the other entries as they are there.
 function mergeEntries(before: Entry[], now: Entry[], onto: Entry[]) {
   const was = new Map(before.map(e => [e.id, JSON.stringify(e)]));
-  // Edited entries replace theirs by id; new entries (including unfinished rows with a blank id) are all appended.
+  // Edited entries replace theirs by id; new entries replace an entry with the same id, or are appended (blank ids always are).
   const edited = new Map(now.filter(e => was.has(e.id) && was.get(e.id) !== JSON.stringify(e)).map(e => [e.id, e]));
   const added = now.filter(e => !was.has(e.id));
   const kept = new Set(now.map(e => e.id));
   const out = onto.filter(e => !was.has(e.id) || kept.has(e.id)).map(e => edited.get(e.id) ?? e);
   for (const e of edited.values()) if (!out.some(o => o.id === e.id)) out.push(e);
-  return [...out, ...added];
+  for (const e of added) {
+    const at = e.id ? out.findIndex(o => o.id === e.id) : -1;
+    if (at >= 0) out[at] = e; else out.push(e);
+  }
+  return out;
 }
 
 export function rebaseDraft(old: ResearchConfig, proposed: string, draft: ResearchConfig, activated: ResearchConfig): ResearchConfig {
