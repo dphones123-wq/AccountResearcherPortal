@@ -35,10 +35,12 @@ export interface ResearchIssue { id: string; message: string; path?: string }
 
 export class LocalApiError extends Error {
   readonly issues: ResearchIssue[];
+  readonly status?: number;
 
-  constructor(message: string, issues: ResearchIssue[] = [], readonly status?: number) {
+  constructor(message: string, issues: ResearchIssue[] = [], status?: number) {
     super(message);
     this.issues = issues;
+    this.status = status;
   }
 }
 
