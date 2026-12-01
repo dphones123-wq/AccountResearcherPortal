@@ -1,9 +1,9 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import LocalApp from './LocalApp';
 import ResearchEditor from './ResearchEditor';
-import type { ResearchConfig } from './api';
+import type { ChangeReview, ResearchConfig, ReviewItem } from './api';
 import { diffLines } from './research-draft';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -19,23 +19,67 @@ function renderEditor(element = <ResearchEditor />) {
   return render(<RouterProvider router={router} />);
 }
 
-test('shows full prompts, compares them to the bundled text and saves reset as an edit', async () => {
-  const request = vi.fn(async (_path: string, init?: RequestInit) => ({
-    ok: true,
-    json: async () => init?.method === 'PUT' ? { ...base, revision: 2, prompts: [{ ...base.prompts[0], text: 'Bundled text' }] } : base,
-  }));
+const reviewOf = (text: string, review: Partial<ReviewItem['review']> = {}, signoff: ChangeReview['signoff'] = null): ChangeReview => {
+  const pending = review.status && review.status !== 'pending' ? 0 : 1;
+  return {
+    baseRevision: 1, stale: false, createdAt: '2026-12-01T00:00:00Z', updatedAt: null, signoff,
+    items: [{ id: 'prompt:prompt', group: 'prompts', title: 'Sample prompt', value: text, current: review.edited as string ?? text, before: 'Saved text',
+      hash: 'h', flags: [], chips: [], removable: true, kind: 'change', review: { status: 'pending', comments: [], ...review } }],
+    summary: { groups: { prompts: { total: 1, pending, approved: 1 - pending, removed: 0 } }, pending, flagged: 0, comments: review.comments?.length ?? 0,
+      edited: review.edited === undefined ? 0 : 1, removed: 0, total: 1, issues: [], blockers: pending ? ['1 pending'] : [], ready: !pending },
+  };
+};
+
+test('prompt edits become a reviewed proposal that activates only after sign-off', async () => {
+  if (!HTMLDialogElement.prototype.showModal) HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  let review: ChangeReview | null = null;
+  const comment = { id: 'c1', by: 'Dana', at: '2026-12-01T00:00:00Z', text: 'Checked with the team' };
+  const request = vi.fn(async (path: string, init?: RequestInit) => {
+    const body = init?.body ? JSON.parse(String(init.body)) : {};
+    let json: unknown = base;
+    if (path === '/api/research-config/review' && init?.method === 'PUT') json = { review: review = reviewOf(body.prompts.prompt) };
+    else if (path === '/api/research-config/review') json = { review };
+    else if (path.endsWith('/action') && body.action === 'comment') json = { review: review = reviewOf('Bundled text', { comments: [comment] }) };
+    else if (path.endsWith('/action') && body.action === 'approve') json = { review: review = reviewOf('Bundled text', { status: 'approved', comments: [comment] }) };
+    else if (path.endsWith('/signoff')) json = { config: { ...base, revision: 2, prompts: [{ ...base.prompts[0], text: 'Bundled text' }] } };
+    return { ok: true, json: async () => json };
+  });
   vi.stubGlobal('fetch', request);
+  localStorage.removeItem('account-researcher-reviewer');
   renderEditor();
   fireEvent.click(await screen.findByRole('button', { name: 'Prompts & fragments' }));
   expect(screen.getByRole('textbox', { name: 'Prompt text' })).toHaveProperty('value', 'Saved text');
   fireEvent.click(screen.getByRole('button', { name: 'Diff vs. default' }));
   expect(screen.getByLabelText('Prompt diff').textContent).toBe('− Bundled text\n+ Saved text\n');
   fireEvent.click(screen.getByRole('button', { name: 'Reset to default' }));
-  expect(request).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('textbox', { name: 'Prompt text' })).toHaveProperty('value', 'Bundled text');
-  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-  await screen.findByText('Saved on this computer.');
-  expect(JSON.parse(String(request.mock.calls[1][1]?.body))).toEqual({ revision: 1, prompts: { prompt: 'Bundled text' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
+  expect((await screen.findByLabelText('Sample prompt change')).textContent).toBe('− Saved text\n+ Bundled text\n');
+  const put = request.mock.calls.find(([path, init]) => path === '/api/research-config/review' && init?.method === 'PUT');
+  expect(JSON.parse(String(put?.[1]?.body))).toEqual({ revision: 1, prompts: { prompt: 'Bundled text' } });
+  expect(request.mock.calls.some(([path, init]) => path === '/api/research-config' && init?.method)).toBe(false);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Comment' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Comment' }), { target: { value: 'Checked with the team' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add comment' }));
+  await screen.findByText('Checked with the team');
+  fireEvent.click(screen.getByRole('button', { name: 'Sign off and activate…' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Sign off and activate' });
+  expect(dialog.textContent).toContain('1 item still pending');
+  const confirm = within(dialog).getByRole('button', { name: 'Sign off and activate' });
+  expect(confirm).toHaveProperty('disabled', true);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+  await screen.findByText('Approved');
+  fireEvent.click(screen.getByRole('button', { name: 'Sign off and activate…' }));
+  const ready = await screen.findByRole('dialog', { name: 'Sign off and activate' });
+  fireEvent.change(within(ready).getByRole('textbox', { name: 'Your name' }), { target: { value: 'Dana' } });
+  expect(within(ready).getByRole('button', { name: 'Sign off and activate' })).toHaveProperty('disabled', true);
+  fireEvent.click(within(ready).getByRole('checkbox'));
+  fireEvent.click(within(ready).getByRole('button', { name: 'Sign off and activate' }));
+  await screen.findByText('Signed off by Dana. Version 2 is now active on this computer.');
+  const signoff = request.mock.calls.find(([path]) => path.endsWith('/signoff'));
+  expect(JSON.parse(String(signoff?.[1]?.body))).toEqual({ by: 'Dana', confirm: true });
 });
 
 test('adds a product in a draft and surfaces server-side validation without saving', async () => {
@@ -49,17 +93,19 @@ test('adds a product in a draft and surfaces server-side validation without savi
   fireEvent.click(await screen.findByRole('button', { name: '+ Add product' }));
   fireEvent.change(screen.getByRole('textbox', { name: 'Product name' }), { target: { value: 'New product' } });
   fireEvent.click(screen.getByRole('button', { name: 'Prompts & fragments' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
   expect((await screen.findByRole('alert')).textContent).toContain('Product has no evidence list.');
   expect(screen.getByRole('button', { name: 'Products & capabilities' }).getAttribute('aria-current')).toBe('page');
   expect(screen.getByRole('textbox', { name: 'Product name' })).toHaveProperty('value', 'New product');
   const evidence = screen.getByRole('textbox', { name: /Evidence required/ });
   expect(evidence.getAttribute('aria-invalid')).toBe('true');
   expect(document.getElementById(evidence.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Product has no evidence list.');
-  expect(screen.getByRole('button', { name: 'Save changes' })).toHaveProperty('disabled', true);
-  expect(JSON.parse(String(request.mock.calls[1][1]?.body)).profile.capabilities[1].name).toBe('New product');
+  expect(screen.getByRole('button', { name: 'Review changes' })).toHaveProperty('disabled', true);
+  const put = request.mock.calls.find(([, init]) => init?.method === 'PUT');
+  expect(put?.[0]).toBe('/api/research-config/review');
+  expect(JSON.parse(String(put?.[1]?.body)).profile.capabilities[1].name).toBe('New product');
   fireEvent.change(evidence, { target: { value: 'Cited account fact' } });
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).toHaveProperty('disabled', false));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Review changes' })).toHaveProperty('disabled', false));
 });
 
 test('line diff preserves repeated and unchanged lines in order', () => {
