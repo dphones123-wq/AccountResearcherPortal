@@ -42,6 +42,9 @@ function ExecutivePicker({ company, website, value, onChange }: { company: strin
   const words = filtering ? value.toLowerCase().split(/[\s,]+/).filter(Boolean) : [];
   const matches = suggestions.filter(person => words.every(word => `${person.name} ${person.title}`.toLowerCase().includes(word)));
   const expanded = open && suggestions.length > 0;
+  useEffect(() => {
+    if (expanded && active >= 0) document.getElementById(`meeting-executive-${active}`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [expanded, active]);
   function choose(person: MeetingExecutive) {
     const label = person.title ? `${person.name}, ${person.title}` : person.name;
     onChange(label.length <= 200 ? label : person.name);

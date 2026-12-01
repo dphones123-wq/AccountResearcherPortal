@@ -94,6 +94,20 @@ test('keeps manual entry available if saved executives cannot be loaded', async 
   expect(JSON.parse(String(fetcher.mock.calls.find(([, init]) => init?.method === 'POST')![1]?.body)).executive).toBe('Someone not in the brief');
 });
 
+test('scrolls the keyboard-highlighted executive into view in a long roster', async () => {
+  const roster = { ...executives, executives: Array.from({ length: 20 }, (_, index) => ({ name: `Executive ${index}`, title: 'Chief Technology Officer' })) };
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => url.startsWith('/api/meeting-executives?') ? roster : { meetings: [] } })));
+  mount(); await screen.findByText('No meeting briefs yet');
+  fireEvent.change(screen.getByLabelText('Company'), { target: { value: 'Monzo' } });
+  fireEvent.change(screen.getByLabelText(/Company website/), { target: { value: 'monzo.com' } });
+  await screen.findByText(/Choose from your saved brief/);
+  fireEvent.click(screen.getByRole('button', { name: 'Show executives from saved brief' }));
+  const target = screen.getAllByRole('option')[15]; target.scrollIntoView = vi.fn();
+  for (let index = 0; index < 16; index++) fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' });
+  expect(target.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+  expect(screen.getByRole('combobox').getAttribute('aria-activedescendant')).toBe(target.id);
+});
+
 test('clears the executive on company changes and ignores stale lookups', async () => {
   let finishOld: (value: unknown) => void = () => {};
   let oldRequested = false;
