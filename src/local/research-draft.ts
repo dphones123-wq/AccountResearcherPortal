@@ -55,13 +55,19 @@ const byId = (value: unknown): value is Entry[] => Array.isArray(value) && value
 // or stay out if review dropped them; edited, new and repeated-id entries come from the draft. Entries
 // only the activated version has (e.g. a deletion review rejected) keep their place unless the draft re-adds them.
 // An entry both edited after proposing and reviewed takes only the fields the draft changed.
-function mergeFields(before: Record<string, unknown>, now: Record<string, unknown>, reviewed: Record<string, unknown>): Entry {
+const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
+function mergeFields(before: Record<string, unknown>, now: Record<string, unknown>, reviewed: Record<string, unknown>): Record<string, unknown> {
   const out = { ...reviewed };
   for (const key of new Set([...Object.keys(before), ...Object.keys(now)])) {
     if (JSON.stringify(before[key]) === JSON.stringify(now[key])) continue;
-    if (!(key in now)) delete out[key]; else out[key] = now[key];
+    if (!(key in now)) delete out[key];
+    else {
+      const oldValue = before[key], draftValue = now[key], reviewedValue = reviewed[key];
+      out[key] = isRecord(oldValue) && isRecord(draftValue) && isRecord(reviewedValue)
+        ? mergeFields(oldValue, draftValue, reviewedValue) : draftValue;
+    }
   }
-  return out as unknown as Entry;
+  return out;
 }
 function mergeEntries(before: Entry[], now: Entry[], onto: Entry[]) {
   const was = new Map(before.map(e => [e.id, JSON.stringify(e)]));
@@ -74,7 +80,7 @@ function mergeEntries(before: Entry[], now: Entry[], onto: Entry[]) {
     seen.add(e.id);
     const r = reviewed.get(e.id);
     if (first && was.get(e.id) === JSON.stringify(e)) { if (r) out.push(r); }
-    else if (first && r && prior.has(e.id)) out.push(mergeFields(prior.get(e.id)!, e as unknown as Record<string, unknown>, r as unknown as Record<string, unknown>));
+    else if (first && r && prior.has(e.id)) out.push({ ...mergeFields(prior.get(e.id)!, e, r), id: e.id });
     else out.push(e);
   }
   onto.forEach((e, i) => {
