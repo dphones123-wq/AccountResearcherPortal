@@ -36,7 +36,7 @@ export interface ResearchIssue { id: string; message: string; path?: string }
 export class LocalApiError extends Error {
   readonly issues: ResearchIssue[];
 
-  constructor(message: string, issues: ResearchIssue[] = []) {
+  constructor(message: string, issues: ResearchIssue[] = [], readonly status?: number) {
     super(message);
     this.issues = issues;
   }
@@ -48,7 +48,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
     headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new LocalApiError(body.error || `Request failed (${res.status})`, body.issues);
+  if (!res.ok) throw new LocalApiError(body.error || `Request failed (${res.status})`, body.issues, res.status);
   return body as T;
 }
 
@@ -63,7 +63,13 @@ export const briefUrl = (id: string) => `/api/jobs/${encodeURIComponent(id)}/bri
 export interface FeedbackStatus { configured: boolean; app_version: string; macos_version: string | null }
 export interface FeedbackAttachment { filename: string; content_type: string; content_base64: string }
 export interface FeedbackInput { type: 'bug' | 'feature'; message: string; attachment?: FeedbackAttachment }
-export const getFeedbackStatus = () => call<FeedbackStatus>('/api/feedback');
+export async function getFeedbackStatus(): Promise<FeedbackStatus | null> {
+  try { return await call<FeedbackStatus>('/api/feedback'); }
+  catch (err) {
+    if (err instanceof LocalApiError && err.status === 404) return null;
+    throw err;
+  }
+}
 export const sendFeedback = (input: FeedbackInput) => call<{ sent: boolean }>('/api/feedback', { method: 'POST', body: JSON.stringify(input) });
 export const getResearchConfig = () => call<ResearchConfig>('/api/research-config');
 export const getResearchHistory = () => call<{ versions: ResearchVersion[] }>('/api/research-config/versions');

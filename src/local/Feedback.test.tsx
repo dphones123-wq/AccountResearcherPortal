@@ -84,6 +84,16 @@ test('optional attachment is opt-in, removable, size/type limited and included o
   expect(body.attachment).toEqual({ filename: 'screenshot.pdf', content_type: 'application/pdf', content_base64: btoa('%PDF-test') });
 });
 
+test('a local server without the feedback endpoint shows an unavailable notice instead of a broken form', async () => {
+  const fetcher = vi.fn(async () => ({ ok: false, status: 404, json: async () => ({ error: 'Not found' }) }));
+  vi.stubGlobal('fetch', fetcher);
+  renderFeedback();
+  expect((await screen.findByRole('status')).textContent).toContain('does not support sending feedback in the app');
+  expect(screen.queryByRole('button', { name: 'Send feedback' })).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
 test('an unconfigured endpoint never pretends feedback was sent', async () => {
   mockApi(undefined, { ...status, configured: false }); renderFeedback(); await fill();
   expect(screen.getByRole('status').textContent).toContain('not connected yet');
