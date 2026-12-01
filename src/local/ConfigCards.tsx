@@ -120,8 +120,8 @@ function ChipList({ label, add, path, values, change }: { label: string; add: st
   const id = useId();
   const messages = useMessages(path);
   const [text, setText] = useState('');
-  const commit = (more: string[] = []) => {
-    const added = [text, ...more].map(item => item.trim()).filter(Boolean);
+  const commit = (entries = [text]) => {
+    const added = entries.map(item => item.trim()).filter(Boolean);
     if (added.length) change([...values, ...added]);
     setText('');
   };
@@ -131,7 +131,13 @@ function ChipList({ label, add, path, values, change }: { label: string; add: st
       {values.map((value, i) => <span key={i} className="cc-chip cc-on">{value}<button type="button" aria-label={`Remove ${value}`} onClick={() => change(values.filter((_, j) => j !== i))}>×</button></span>)}
       <input className="cc-add" aria-label={add} placeholder={`${add}…`} value={text} onChange={event => setText(event.target.value)}
         onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); commit(); } }} onBlur={() => commit()}
-        onPaste={event => { const pasted = event.clipboardData.getData('text'); if (/[\r\n]/.test(pasted)) { event.preventDefault(); commit(pasted.split(/\r?\n/)); } }}
+        onPaste={event => {
+          const pasted = event.clipboardData.getData('text');
+          if (!/[\r\n]/.test(pasted)) return;
+          event.preventDefault();
+          const { selectionStart: from, selectionEnd: to } = event.currentTarget;
+          commit((text.slice(0, from ?? text.length) + pasted + text.slice(to ?? text.length)).split(/\r?\n/));
+        }}
         {...messages.length ? { 'aria-invalid': true, 'aria-describedby': `${id}e` } : {}} />
     </div>
     <Problems id={`${id}e`} messages={messages} />

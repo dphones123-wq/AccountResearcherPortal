@@ -241,13 +241,17 @@ test('product editing reads as a value story: chips for buyers and problems, ID 
   const governance = screen.getByRole('button', { name: 'Governance risk' });
   expect(governance.getAttribute('aria-pressed')).toBe('false');
   fireEvent.click(governance);
-  fireEvent.paste(screen.getByRole('textbox', { name: 'Add a buyer' }), { clipboardData: { getData: () => 'Head of Product\nCTO\n' } });
+  const buyer = screen.getByRole('textbox', { name: 'Add a buyer' }) as HTMLInputElement;
+  fireEvent.change(buyer, { target: { value: 'Head of' } });
+  buyer.setSelectionRange(0, 7);
+  fireEvent.paste(buyer, { clipboardData: { getData: () => 'Head of Product\nCTO\n' } });
   fireEvent.click(screen.getByRole('button', { name: 'Done' }));
   const edits = within(screen.getByRole('article', { name: 'Alpha' })).getByRole('group', { name: 'Alpha edits' }).textContent;
   expect(edits).toContain('− CDO');
   expect(edits).toContain('+ VP Design');
   expect(edits).toContain('+ governance_risk');
   expect(edits).toContain('+ Head of Product\n+ CTO');
+  expect(edits).not.toContain('+ Head of\n');
   fireEvent.click(screen.getByRole('button', { name: '+ Add product' }));
   fireEvent.change(screen.getByRole('textbox', { name: 'Product name' }), { target: { value: 'Dev Mode + Code' } });
   expect(screen.getByText('ID set from the name: dev_mode_code')).toBeTruthy();
