@@ -133,6 +133,7 @@ export default function ResearchEditor() {
   const [notice, setNotice] = useState('');
   const [review, setReview] = useState<ChangeReview | null>(null);
   const [reviewing, setReviewing] = useState(false);
+  const [proposed, setProposed] = useState('');
   useEffect(() => { getChangeReview().then(r => setReview(r.review ?? null)).catch(() => undefined); }, []);
   useEffect(() => {
     let mounted = true;
@@ -143,7 +144,9 @@ export default function ResearchEditor() {
   const edits = useMemo(() => base && draft ? promptEdits(base, draft) : {}, [base, draft]);
   const profileChanged = base?.profile !== draft?.profile && JSON.stringify(base?.profile) !== JSON.stringify(draft?.profile);
   const dirty = profileChanged || Object.keys(edits).length > 0;
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && !review && currentLocation.pathname !== nextLocation.pathname);
+  // Edits already in the stored proposal are safe to leave; anything typed since is not.
+  const unproposed = dirty && JSON.stringify([profileChanged && draft?.profile, edits]) !== proposed;
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => unproposed && currentLocation.pathname !== nextLocation.pathname);
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
@@ -169,7 +172,7 @@ export default function ResearchEditor() {
     try {
       const next = await proposeChanges({ revision: base.revision,
         ...(profileChanged && draft.profile ? { profile: mapping(cleanProfile(draft.profile)) } : {}), prompts: edits });
-      setReview(next.review); setReviewing(true);
+      setReview(next.review); setReviewing(true); setProposed(JSON.stringify([profileChanged && draft.profile, edits]));
     } catch (err) {
       if (err instanceof LocalApiError) {
         setIssues(err.issues);
@@ -188,9 +191,11 @@ export default function ResearchEditor() {
   const act = (action: ReviewAction) => reviewStep(() => changeReviewAction(action), r => setReview(r.review));
   const approveAll = (group?: ReviewGroup) => reviewStep(() => approveAllChanges(group), r => setReview(r.review));
   const signOff = (by: string, confirm: boolean) => reviewStep(() => signOffChanges({ by, confirm }), ({ config }) => {
-    setBase(config); setDraft(config); setReview(null); setReviewing(false); setNotice(`Signed off by ${by}. Version ${config.revision} is now active on this computer.`);
+    setBase(config); setReview(null); setReviewing(false); setProposed('');
+    if (!unproposed) setDraft(config);
+    setNotice(`Signed off by ${by}. Version ${config.revision} is now active on this computer.${unproposed ? ' Edits you made after proposing are still in your draft; review them to activate them.' : ''}`);
   });
-  const discard = () => reviewStep(() => discardChanges(), () => { setReview(null); setReviewing(false); setNotice('Proposed changes discarded. Your draft edits are still here.'); });
+  const discard = () => reviewStep(() => discardChanges(), () => { setReview(null); setReviewing(false); setProposed(''); setNotice('Proposed changes discarded. Your draft edits are still here.'); });
   async function history() {
     setBusy(true); setError('');
     try { const result = await getResearchHistory(); setVersions(result.versions); }
