@@ -1,7 +1,8 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Meetings from './Meetings';
+beforeEach(() => sessionStorage.clear());
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const input = { company: 'Example Company', website: 'https://example.com', executive: 'Alex Example', meeting_at: '2099-01-01T12:00:00Z', objective: 'Product strategy' };
 const record = { id: 'test-meeting', input, status: 'complete', created_at: '2030-01-01T00:00:00Z', brief: {
@@ -106,4 +107,19 @@ test('clears the executive on company changes and ignores stale lookups', async 
   fireEvent.click(screen.getByRole('button', { name: 'Show executives from saved brief' }));
   expect(screen.getByRole('option', { name: /Other Executive/ })).toBeTruthy();
   expect(screen.queryByRole('option', { name: /Matej/ })).toBeNull();
+});
+
+test('restores all draft fields after source-brief navigation and clears them after successful submission', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => ({ ok: true, json: async () => url.startsWith('/api/meeting-executives?') ? executives : init?.method === 'POST' || url !== '/api/meetings' ? record : { meetings: [] } })));
+  mount(); await screen.findByText('No meeting briefs yet');
+  const fields = [[/^Company$/, 'Monzo'], [/^Company website/, 'monzo.com'], [/^Executive$/, 'Matej Pfajfar, Group Chief Technology Officer'], [/^Meeting date and time/, '2099-01-01T12:00'], [/What do you want to learn/, 'Understand technology priorities']] as const;
+  for (const [label, value] of fields) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  await screen.findByRole('link', { name: 'View account brief' });
+  // Model a full document navigation, rather than keeping React state mounted.
+  cleanup(); mount(); await screen.findByText('No meeting briefs yet');
+  for (const [label, value] of fields) expect(screen.getByLabelText(label)).toHaveProperty('value', value);
+  fireEvent.click(screen.getByRole('button', { name: 'Generate meeting brief' }));
+  await screen.findByRole('link', { name: 'Download brief' });
+  cleanup(); mount(); await screen.findByText('No meeting briefs yet');
+  for (const [label] of fields) expect(screen.getByLabelText(label)).toHaveProperty('value', '');
 });

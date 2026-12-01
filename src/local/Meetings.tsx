@@ -7,6 +7,15 @@ import { briefUrl, createMeeting, getMeeting, getMeetingExecutives, listMeetings
 import './meetings.css';
 
 const when = (value: string) => new Date(value).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+const DRAFT_KEY = 'account-researcher.meeting-draft.v1';
+const emptyDraft = { company: '', website: '', executive: '', date: '', objective: '' };
+function readDraft() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? '{}');
+    return Object.fromEntries(Object.entries({ company: 200, website: 500, executive: 200, date: 40, objective: 2000 })
+      .map(([key, limit]) => [key, typeof saved?.[key] === 'string' ? saved[key].slice(0, limit) : ''])) as typeof emptyDraft;
+  } catch { return emptyDraft; }
+}
 
 function ExecutivePicker({ company, website, value, onChange }: { company: string; website: string; value: string; onChange: (value: string) => void }) {
   const input = useRef<HTMLInputElement>(null);
@@ -85,11 +94,22 @@ export default function Meetings({ ready }: { ready: boolean }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [company, setCompany] = useState('');
-  const [website, setWebsite] = useState('');
-  const [executive, setExecutive] = useState('');
-  const [date, setDate] = useState('');
-  const [objective, setObjective] = useState('');
+  const [draft] = useState(readDraft);
+  const [company, setCompany] = useState(draft.company);
+  const [website, setWebsite] = useState(draft.website);
+  const [executive, setExecutive] = useState(draft.executive);
+  const [date, setDate] = useState(draft.date);
+  const [objective, setObjective] = useState(draft.objective);
+
+  // A source PDF may open in this tab depending on browser policy. Keep the
+  // unfinished form through Back/reload, scoped to this browser tab only.
+  useEffect(() => {
+    try {
+      const draft = { company, website, executive, date, objective };
+      if (Object.values(draft).some(Boolean)) sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+      else sessionStorage.removeItem(DRAFT_KEY);
+    } catch { /* Browser storage restrictions must not block meeting creation. */ }
+  }, [company, website, executive, date, objective]);
 
   useEffect(() => {
     let cancelled = false;
@@ -113,6 +133,7 @@ export default function Meetings({ ready }: { ready: boolean }) {
       const meetingAt = new Date(date);
       if (!Number.isFinite(+meetingAt) || meetingAt <= new Date()) throw new Error('Choose a future meeting date and time');
       const result = await createMeeting({ company, website, executive, meeting_at: meetingAt.toISOString(), objective });
+      try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* optional form recovery */ }
       setCompany(''); setWebsite(''); setExecutive(''); setDate(''); setObjective('');
       navigate(`/meetings/${result.id}`);
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not start meeting research'); }
