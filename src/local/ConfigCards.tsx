@@ -55,11 +55,13 @@ function buildCards(base: ResearchConfig, draft: ResearchConfig, setProfile: (pr
       const matched = rows.map(() => -1);
       rows.forEach((row, i) => {
         const id = idOf(row);
-        const li = id ? live.findIndex((old, j) => !used.has(j) && idOf(old) === id) : -1;
+        const li = live.findIndex((old, j) => !used.has(j) && (id ? idOf(old) === id
+          : section === 'urgency_drivers' && typeof row === 'string' && old === row));
         if (li >= 0) { used.add(li); matched[i] = li; }
       });
       rows.forEach((row, i) => {
-        if (matched[i] < 0 && live[i] !== undefined && !used.has(i) && !idOf(row) && !idOf(live[i])) {
+        if (matched[i] < 0 && live[i] !== undefined && !used.has(i) && !idOf(row) && !idOf(live[i])
+          && !(section === 'urgency_drivers' && typeof live[i] === 'string' && 'type' in mapping(row))) {
           used.add(i);
           matched[i] = i;
         }
@@ -290,7 +292,8 @@ function Card({ card, profile, names, open, start, done, cancel, issues, disable
 }) {
   const messages = issues.filter(issue => covers(card, issue)).map(issue => issue.message);
   const change = (value: ProfileValue) => card.set?.(value);
-  const item = mapping(card.value);
+  const item = card.section === 'urgency_drivers' && typeof card.value === 'string'
+    ? { qualifies: card.value } : mapping(card.value);
   // Blank template fields are offered for editing, but only kept once filled in.
   const template = card.template;
   const fields = template ? { ...template, ...item } : item;

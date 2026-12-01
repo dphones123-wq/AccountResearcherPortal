@@ -302,6 +302,32 @@ test('profile entries and references are readable without changing the IDs sent 
   });
 });
 
+test('adding a problem link to a text-only urgency driver retains its description in the proposal', async () => {
+  const description = 'A dated platform migration';
+  const config = { ...base, profile: { ...base.profile,
+    problems: [{ id: 'slow_delivery', executive_objective: 'Ship faster' }],
+    urgency_drivers: [description],
+  } };
+  const request = vi.fn(async (_path: string, init?: RequestInit) => ({
+    ok: !init?.method, json: async () => init?.method ? { error: 'Mock response' } : config,
+  }));
+  vi.stubGlobal('fetch', request);
+  renderEditor();
+  fireEvent.click(await screen.findByRole('tab', { name: 'Rules & ICP' }));
+  const drivers = within(screen.getByRole('region', { name: 'Urgency drivers' }));
+  const driver = within(drivers.getByRole('article'));
+  fireEvent.click(driver.getByRole('button', { name: 'Edit' }));
+  expect(driver.getByRole('textbox', { name: 'Qualifies when' })).toHaveProperty('value', description);
+  fireEvent.click(driver.getByRole('button', { name: 'Slow delivery' }));
+  fireEvent.click(driver.getByRole('button', { name: 'Done' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
+  await screen.findByRole('alert');
+  const put = request.mock.calls.find(([, init]) => init?.method === 'PUT');
+  expect(JSON.parse(String(put?.[1]?.body)).profile.urgency_drivers).toEqual([
+    { qualifies: description, raises: ['slow_delivery'] },
+  ]);
+});
+
 test('line diff preserves repeated and unchanged lines in order', () => {
   expect(diffLines('first\nrepeat\nthen\nrepeat', 'first\nthen\nrepeat\nadded')).toEqual([
     { kind: 'same', text: 'first' }, { kind: 'removed', text: 'repeat' },
