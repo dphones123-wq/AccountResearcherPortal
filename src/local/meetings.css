@@ -1,5 +1,6 @@
 /* Uses the portal's dark/light semantic mapping; no new palette or navigation chrome. */
-.meetings-page { max-width: 1100px; font-size: 14px; line-height: 1.6; }
+.meetings-page { --meeting-brand: #1e3a5f; --meeting-brand-subtle: #e8eef5; --accent: var(--meeting-brand); --accent-subtle: var(--meeting-brand-subtle); --meeting-table-header: var(--bg-elevated); --meeting-table-border: var(--border); max-width: 1100px; font-family: Inter, var(--font); font-size: 14px; line-height: 1.6; }
+[data-theme="light"] .meetings-page { --meeting-table-header: #faf8f7; --meeting-table-border: #eae6e1; }
 .meeting-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 24px; margin-bottom: 24px; }
 .meeting-header h1 { font-size: 36px; font-weight: 700; line-height: 1.2; margin: 6px 0 10px; }
 .meeting-header p, .meeting-muted { color: var(--text-secondary); }
@@ -43,6 +44,17 @@
 .meeting-sections .meeting-panel { margin-bottom: 0; }
 .meeting-sections { margin: 24px 0; }
 .meeting-sections .meeting-panel:last-child { grid-column: 1 / -1; }
+.meeting-section-wide { grid-column: 1 / -1; }
+.meeting-proof-scroll { overflow-x: auto; border: 1px solid var(--meeting-table-border); border-radius: 8px; }
+.meeting-proof-table { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--bg-input); }
+.meeting-proof-table caption { padding: 12px 24px; text-align: left; caption-side: bottom; }
+.meeting-proof-table thead { background: var(--meeting-table-header); color: var(--text-secondary); font-size: 13px; text-transform: uppercase; }
+.meeting-proof-table th, .meeting-proof-table td { padding: 14px 24px; border-bottom: 1px solid var(--meeting-table-border); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.meeting-proof-table thead th { padding: 16px 24px; font-weight: 600; }
+.meeting-proof-table tbody th { font-weight: 600; }
+.meeting-proof-table td p { margin: 8px 0 0; }
+.meeting-proof-table td:last-child { min-width: 100px; }
+.meeting-proof-link { display: block; margin-top: 8px; }
 .meeting-panel ul, .meeting-panel ol { padding-left: 20px; }
 .meeting-panel li { margin: 10px 0; overflow-wrap: anywhere; }
 .meeting-kind { display: inline-block; border: 1px solid var(--border-strong); border-radius: 4px; color: var(--text-secondary); padding: 0 5px; margin-right: 6px; font-size: 11px; }

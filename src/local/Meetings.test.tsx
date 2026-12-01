@@ -41,6 +41,34 @@ test('renders evidence gaps, labeled hypotheses, citations and a download', asyn
   expect(screen.getByRole('link', { name: 'Company evidence' }).getAttribute('href')).toBe('https://example.com/news');
   expect(screen.getByRole('link', { name: 'Download brief' }).getAttribute('href')).toBe('/api/meetings/test-meeting/brief.md');
 });
+test('renders v2 preparation order, numbered questions, seller proof and distinct speaker evidence', async () => {
+  const item = { text: 'Which bounded next step would be useful?', kind: 'question', source_ids: [] };
+  const completed = { ...record, brief: { ...record.brief, schema_version: 2, sections: [
+    { title: 'Goal for the call', items: [item] }, { title: 'Who they are', items: [{ ...item, text: 'Public career background.' }] },
+    { title: 'Questions to ask, ranked', items: Array.from({ length: 5 }, (_, i) => ({ ...item, text: `Ranked question ${i + 1}?` })) },
+    { title: 'Two angles', items: [{ ...item, kind: 'inference', text: 'Test design-to-development fit.' }] },
+    { title: 'Proof to bring', items: [{ ...item, kind: 'fact', text: 'A vendor-reported result.', source_ids: [1], proof: { customer: 'Approved Figma customer', attribution: 'Vendor-pack claim; not independently verified.', source_urls: ['https://figma.com/customers/example', 'javascript:alert(1)'] } }] },
+    { title: 'Executive talks and podcasts', items: [{ ...item, text: 'Executive keynote and a practical question.', source_ids: [1], appearance: { speakers: ['Alex Example'], relation: 'executive', basis: 'chapters', timestamp: '18:22' } }] },
+    { title: 'Other company talks', items: [{ ...item, text: 'An unconfirmed company clip, not attributed to the executive.', appearance: { speakers: [], relation: 'uncertain', basis: 'metadata', timestamp: null } }] },
+    { title: 'Recent company signals', items: [{ ...item, kind: 'gap', text: 'No supported recent signal.' }] },
+  ] } };
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => url === '/api/meetings' ? { meetings: [completed] } : completed })));
+  mount('/meetings/test-meeting');
+  await screen.findByRole('heading', { name: 'Goal for the call' });
+  const questions = screen.getByRole('heading', { name: 'Questions to ask, ranked' });
+  expect(questions.nextElementSibling?.tagName).toBe('OL');
+  expect(questions.nextElementSibling?.children).toHaveLength(5);
+  expect(screen.getByRole('heading', { name: 'Proof to bring (Figma)' })).toBeTruthy();
+  expect(screen.getByRole('table').textContent).toContain('Approved Figma customer');
+  expect(screen.getByRole('link', { name: 'Case study' }).getAttribute('href')).toBe('https://figma.com/customers/example');
+  expect(screen.getAllByRole('link').some(a => a.getAttribute('href')?.startsWith('javascript:'))).toBe(false);
+  expect(screen.getByText('Alex Example · chapters · 18:22')).toBeTruthy();
+  expect(screen.getByText('Speaker unconfirmed · metadata')).toBeTruthy();
+  expect(screen.getByText('Evidence gap')).toBeTruthy();
+  const headings = screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent);
+  expect(headings.indexOf('Recent company signals')).toBeLessThan(headings.indexOf('Evidence gaps'));
+  expect(screen.getByText(/invite, attendees and seller-side participants are not verified/)).toBeTruthy();
+});
 test('starts a blank new meeting after a successful submission', async () => {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => ({ ok: true, json: async () => url === '/api/meetings' && init?.method !== 'POST' ? { meetings: [record] } : record })));
   mount(); await screen.findByRole('button', { name: 'Generate meeting brief' });

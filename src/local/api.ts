@@ -61,10 +61,15 @@ export const createJob = (job: { company: string; url: string; language: string 
   call<LocalJob>('/api/jobs', { method: 'POST', body: JSON.stringify(job) });
 export const briefUrl = (id: string) => `/api/jobs/${encodeURIComponent(id)}/brief.pdf`;
 export interface MeetingInput { company: string; website: string; executive: string; meeting_at: string; objective: string }
+export interface MeetingItem {
+  text: string; kind: 'fact' | 'inference' | 'question' | 'gap'; source_ids: number[];
+  appearance?: { speakers: string[]; relation: 'executive' | 'colleague' | 'uncertain'; basis: 'transcript' | 'chapters' | 'summary' | 'metadata'; timestamp: string | null } | null;
+  proof?: { customer: string; attribution: string; source_urls?: string[] } | null;
+}
 export interface MeetingBrief {
   schema_version: number; meeting: MeetingInput; vendor: string; provider: string; generated_at: string;
-  sections: { title: string; items: { text: string; kind: 'fact' | 'inference' | 'question'; source_ids: number[] }[] }[];
-  quotes: { quote: string; source_id: number; why_it_matters: string }[];
+  sections: { title: string; items: MeetingItem[] }[];
+  quotes: { quote: string; speaker?: string; source_id: number; why_it_matters: string }[];
   gaps: string[];
   sources: { id: number; title: string; url: string; date: string | null }[];
 }

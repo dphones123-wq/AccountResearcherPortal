@@ -3,12 +3,34 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import Banner from '../components/Banner';
 import StatusBadge from '../components/StatusBadge';
 import usePageTitle from '../hooks/usePageTitle';
-import { briefUrl, createMeeting, getMeeting, getMeetingExecutives, listMeetings, meetingDownloadUrl, type MeetingExecutive, type MeetingExecutives, type MeetingRecord } from './api';
+import { briefUrl, createMeeting, getMeeting, getMeetingExecutives, listMeetings, meetingDownloadUrl, type MeetingExecutive, type MeetingExecutives, type MeetingRecord, type MeetingItem } from './api';
 import './meetings.css';
 
 const when = (value: string) => new Date(value).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 const DRAFT_KEY = 'account-researcher.meeting-draft.v1';
 const emptyDraft = { company: '', website: '', executive: '', date: '', objective: '' };
+function Citations({ ids }: { ids: number[] }) {
+  return <>{ids.map(id => <a className="meeting-cite" href={`#meeting-source-${id}`} key={id} aria-label={`Source ${id}`}>[{id}]</a>)}</>;
+}
+function BriefItems({ items, ranked }: { items: MeetingItem[]; ranked: boolean }) {
+  const List = ranked ? 'ol' : 'ul';
+  return <List>{items.map((item, index) => <li key={index}>
+    {item.kind === 'inference' && <span className="meeting-kind">Hypothesis</span>}
+    {item.kind === 'gap' && <span className="meeting-kind">Evidence gap</span>}
+    {item.appearance && <div className="meeting-hint">{item.appearance.relation === 'uncertain' ? 'Speaker unconfirmed' : item.appearance.speakers.join(', ')} · {item.appearance.basis}{item.appearance.timestamp && ` · ${item.appearance.timestamp}`}</div>}
+    {item.text} <Citations ids={item.source_ids} />
+  </li>)}</List>;
+}
+function BriefSection({ title, items, vendor, expanded }: { title: string; items: MeetingItem[]; vendor: string; expanded: boolean }) {
+  const proofs = items.filter(item => item.proof), remaining = items.filter(item => !item.proof);
+  return <section className={`meeting-panel${expanded && !['Questions to ask, ranked', 'Two angles'].includes(title) ? ' meeting-section-wide' : ''}`}>
+    <h2>{title}{title === 'Proof to bring' && ` (${vendor})`}</h2>
+    {proofs.length > 0 && <div className="meeting-proof-scroll"><table className="tbl meeting-proof-table"><caption className="meeting-hint">Vendor-pack claims, not independently verified results for this buyer.</caption><thead><tr><th scope="col">Customer</th><th scope="col">Claim and caveat</th><th scope="col">Sources</th></tr></thead><tbody>{proofs.map((item, index) => <tr key={index}>
+      <th scope="row">{item.proof!.customer}</th><td>{item.text}<p className="meeting-hint">{item.proof!.attribution}</p></td><td><Citations ids={item.source_ids} />{item.proof!.source_urls?.filter(url => /^https?:\/\//i.test(url)).map((url, i) => <a className="meeting-proof-link" href={url} target="_blank" rel="noreferrer" key={url}>Case study{i ? ` ${i + 1}` : ''}</a>)}</td>
+    </tr>)}</tbody></table></div>}
+    {remaining.length > 0 && <BriefItems items={remaining} ranked={title === 'Questions to ask, ranked'} />}
+  </section>;
+}
 function readDraft() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? '{}');
@@ -193,12 +215,11 @@ export default function Meetings({ ready }: { ready: boolean }) {
       {record.status === 'failed' && <Banner type="error">{record.error || 'Research failed.'} <button className="meeting-button" onClick={retry}>Try again</button></Banner>}
       {record.brief && <article className="meeting-brief">
         <div className="meeting-actions"><span className="meeting-muted">Prepared for {record.brief.vendor} · Researched {when(record.brief.generated_at)}</span><a className="meeting-button" href={meetingDownloadUrl(record.id)} download>Download brief</a></div>
-        {record.input.objective && <div className="meeting-panel"><div className="meeting-eyebrow">Meeting goal</div><p>{record.input.objective}</p></div>}
-        {record.brief.gaps.length > 0 && <section className="meeting-panel"><h2>Evidence gaps</h2><ul>{record.brief.gaps.map((g, i) => <li key={i}>{g}</li>)}</ul></section>}
-        <div className="meeting-sections">{record.brief.sections.map(section => <section key={section.title} className="meeting-panel"><h2>{section.title}</h2><ul>{section.items.map((item, i) => <li key={i}>
-          {item.kind === 'inference' && <span className="meeting-kind">Hypothesis</span>}{item.text} {item.source_ids.map(s => <a className="meeting-cite" href={`#meeting-source-${s}`} key={s} aria-label={`Source ${s}`}>[{s}]</a>)}
-        </li>)}</ul></section>)}</div>
+        {record.brief.schema_version >= 2 && <p className="meeting-hint">Meeting details supplied by the requester; invite, attendees and seller-side participants are not verified by this research.</p>}
+        {record.input.objective && <div className="meeting-panel"><div className="meeting-eyebrow">Your meeting context</div><p>{record.input.objective}</p></div>}
+        <div className="meeting-sections">{record.brief.sections.map(section => <BriefSection key={section.title} {...section} vendor={record.brief!.vendor} expanded={record.brief!.schema_version >= 2} />)}</div>
         {record.brief.quotes.length > 0 && <section className="meeting-panel"><h2>In their words</h2>{record.brief.quotes.map((q, i) => <div key={i} className="meeting-quote"><blockquote>“{q.quote}” <a href={`#meeting-source-${q.source_id}`}>[{q.source_id}]</a></blockquote><p className="meeting-muted">{q.why_it_matters}</p></div>)}</section>}
+        {record.brief.gaps.length > 0 && <section className="meeting-panel"><h2>Evidence gaps</h2><ul>{record.brief.gaps.map((g, i) => <li key={i}>{g}</li>)}</ul></section>}
         <section className="meeting-panel"><h2>Sources</h2><ol className="meeting-sources">{record.brief.sources.map(s => <li id={`meeting-source-${s.id}`} key={s.id} value={s.id}>
           {/^https?:\/\//i.test(s.url) ? <a href={s.url} target="_blank" rel="noreferrer">{s.title}</a> : s.title}{s.date && <span className="meeting-hint"> · {s.date.slice(0, 10)}</span>}
         </li>)}</ol><p className="meeting-hint">Public-source research can be incomplete. Validate hypotheses in the meeting.</p></section>
