@@ -136,3 +136,26 @@ test('keeps an unsaved draft when main navigation is cancelled and leaves only a
   fireEvent.click(await screen.findByRole('button', { name: 'Discard and leave' }));
   await screen.findByRole('button', { name: 'Open editor' });
 });
+
+test('leaving the review with a typed but unsaved card comment asks first', async () => {
+  if (!HTMLDialogElement.prototype.showModal) HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  let review: ChangeReview | null = null;
+  vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+    const body = init?.body ? JSON.parse(String(init.body)) : {};
+    let json: unknown = path === '/api/research-config' ? base : { ready: false, keys: {} };
+    if (path === '/api/research-config/review' && init?.method === 'PUT') json = { review: review = reviewOf(body.prompts.prompt) };
+    else if (path === '/api/research-config/review') json = { review };
+    return { ok: true, json: async () => json };
+  }));
+  renderEditor(<LocalApp />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Prompts & fragments' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Prompt text' }), { target: { value: 'Proposed text' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
+  await screen.findByLabelText('Sample prompt change');
+  fireEvent.click(screen.getByRole('button', { name: 'Comment' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Comment' }), { target: { value: 'Half-written note' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Briefs' }));
+  await screen.findByRole('dialog', { name: 'Discard unsaved changes?' });
+  fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+  expect(screen.getByRole('textbox', { name: 'Comment' })).toHaveProperty('value', 'Half-written note');
+});

@@ -149,7 +149,8 @@ export default function ResearchEditor() {
   const unproposed = dirty && snapshot !== proposed;
   // After proposing, any difference from the proposal (even restoring the live version) is a later edit.
   const later = proposed ? snapshot !== proposed : dirty;
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => unproposed && currentLocation.pathname !== nextLocation.pathname);
+  const [reviewInput, setReviewInput] = useState(false);
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => (unproposed || reviewInput) && currentLocation.pathname !== nextLocation.pathname);
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
@@ -228,7 +229,7 @@ export default function ResearchEditor() {
         <button type="button" className="re-danger" disabled={busy} onClick={() => void discard()}>Discard proposal</button></div></div>
       <p>Each change is shown against the live version. Approve, edit, comment on or remove each one, then sign off to make it active.{dirty ? ' Editing again and choosing Review changes replaces this proposal; decisions on unchanged items are kept.' : ''}</p>
       {error && <div className="re-errors" role="alert"><strong>{error}</strong></div>}
-      <GuidedReview view={review} busy={busy} act={act} approveAll={approveAll} signOff={signOff}
+      <GuidedReview view={review} busy={busy} act={act} approveAll={approveAll} signOff={signOff} onUnfinished={setReviewInput}
         signOffLabel="Sign off and activate" confirmLabel="I reviewed every change, flag and comment"
         signOffNote="Signing off saves these changes as a new version used by future briefs on this computer. Earlier versions stay in Version history." />
     </div>}
