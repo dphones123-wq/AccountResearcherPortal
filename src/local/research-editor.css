@@ -121,3 +121,38 @@
 .gr-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--status-running); border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; }
 .re a.gr-open { color: var(--accent); font-weight: 600; text-decoration: none; }
 .gr-banner { margin-top: 14px; }
+.re p.re-proposal-note { margin-top: 6px; color: var(--text-primary); }
+.re-header-actions { align-items: center; }
+.cc .gr-tabs { margin-top: 14px; }
+.gr-chip.cc-state-edited, .gr-chip.cc-state-added { color: var(--accent); border-color: var(--accent); }
+.gr-chip.cc-state-removed { color: var(--status-failed-text); }
+.gr-card.cc-removed { opacity: .6; }
+.gr-card.cc-edited, .gr-card.cc-added { border-left: 3px solid var(--accent); }
+.re p.cc-text { margin-top: 6px; color: var(--text-primary); }
+.cc-summary { margin: 8px 0 0; display: grid; gap: 4px; }
+.cc-summary div { display: grid; grid-template-columns: minmax(110px, 180px) minmax(0, 1fr); gap: 10px; }
+.cc-summary dt { color: var(--text-secondary); font-weight: 600; font-size: 12px; }
+.cc-summary dd { margin: 0; color: var(--text-primary); overflow-wrap: anywhere; }
+@media (max-width: 500px) { .cc-summary div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+.gr-field-diff { display: grid; gap: 8px; }
+.gr-field-name { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; }
+.cc-product { display: grid; gap: 14px; }
+.re .cc-name input { font-size: 18px; font-weight: 600; }
+.re p.cc-id { margin-top: -8px; font-size: 12px; color: var(--text-tertiary); }
+.cc-label { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; }
+.cc-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.re .cc-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border-strong); border-radius: 6px; padding: 3px 9px; background: transparent; color: var(--text-secondary); font-size: 12px; font-weight: 500; text-align: left; }
+.re .cc-chip.cc-on { border-color: var(--accent); color: var(--accent); }
+.re button.cc-chip.cc-on::before { content: '✓'; font-weight: 700; }
+.re .cc-chip button { border: 0; background: transparent; padding: 0 2px; color: var(--text-tertiary); font-size: 14px; line-height: 1; }
+.re input.cc-add { width: auto; min-width: 180px; flex: 1 1 180px; margin-top: 0; padding: 4px 8px; font-size: 12px; }
+.cc-ladder { list-style: none; margin: -2px 0 0 10px; padding: 0 0 0 22px; border-left: 2px solid var(--border-strong); display: grid; gap: 12px; }
+.cc-ladder li { position: relative; }
+.cc-ladder li::before { content: attr(data-mark); position: absolute; left: -34px; top: 0; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border-strong); background: var(--bg-surface); color: var(--text-secondary); font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+.cc-ladder li.cc-top::before { border-color: var(--accent); color: var(--accent); }
+.cc-ladder li.cc-top textarea { border-color: var(--accent); font-weight: 600; }
+.cc-ladder textarea { field-sizing: content; min-height: 2.4em; resize: none; }
+.cc-more { border-top: 1px solid var(--border); padding-top: 12px; }
+.cc-more-body { display: grid; gap: 14px; margin-top: 12px; }
+.cc-more summary { cursor: pointer; font-weight: 600; color: var(--text-primary); }
+.cc-more summary span { font-weight: 400; color: var(--text-tertiary); font-size: 12px; }

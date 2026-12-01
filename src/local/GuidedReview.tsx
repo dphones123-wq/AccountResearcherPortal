@@ -1,24 +1,38 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ProfileValue, ReviewAction, ReviewGroup, ReviewItem, ReviewView, VendorProfile } from './api';
 import { Field, Fields } from './ProfileFields';
+import { title } from './profile-values';
 import { diffLines } from './research-draft';
 
 // Shared review screen for onboarding drafts and proposed prompt/profile changes: grouped cards with
 // approve, edit, comment and remove; flagged items are never bulk-approved; sign-off is a dialog.
-const groupLabels: Record<ReviewGroup, string> = {
+export const groupLabels: Record<ReviewGroup, string> = {
   products: 'Products', proof: 'Proof points', personas: 'Personas', rules: 'Rules & ICP', prompts: 'Prompts',
 };
 const kindLabels = { add: 'Added', change: 'Changed', delete: 'Deleted' } as const;
 const REVIEWER_KEY = 'account-researcher-reviewer';
-const textOf = (value: ProfileValue | undefined) => value == null ? '' : typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+export const textOf = (value: ProfileValue | undefined) => value == null ? '' : typeof value === 'string' ? value : JSON.stringify(value, null, 2);
 const isRecord = (value: ProfileValue | undefined): value is VendorProfile => !!value && typeof value === 'object' && !Array.isArray(value);
 const isLines = (value: ProfileValue | undefined) => Array.isArray(value) && value.every(item => typeof item === 'string');
 const fieldKey = (item: ReviewItem) => item.id.startsWith('section:') ? item.id.slice(8) : item.id;
 const savedReviewer = () => { try { return localStorage.getItem(REVIEWER_KEY) ?? ''; } catch { return ''; } };
 
-function Diff({ before, after, label }: { before: string; after: string; label: string }) {
-  return <pre className="re-diff re-code gr-diff" aria-label={label}>{diffLines(before, after).map((line, i) =>
+const plain = (value: ProfileValue | undefined) => isLines(value) ? (value as string[]).join('\n') : textOf(value);
+const fieldsOf = (value: ProfileValue | undefined, prefix = ''): [string, string][] => isRecord(value)
+  ? Object.entries(value).flatMap(([key, item]) => fieldsOf(item, prefix ? `${prefix} › ${title(key)}` : title(key)))
+  : [[prefix, plain(value)]];
+const Lines = ({ before, after, label }: { before: string; after: string; label?: string }) =>
+  <pre className="re-diff re-code gr-diff" aria-label={label}>{diffLines(before, after)
+    .filter(line => line.text || line.kind === 'same' || (line.kind === 'removed' ? before : after) !== '').map((line, i) =>
     <span key={i} className={line.kind === 'added' ? 're-added' : line.kind === 'removed' ? 're-removed' : undefined}>{line.kind === 'added' ? '+ ' : line.kind === 'removed' ? '− ' : '  '}{line.text}{'\n'}</span>)}</pre>;
+
+// Records (products, proof, personas) show only the fields that changed, by name, instead of a JSON diff.
+export function Diff({ before, after, label }: { before: ProfileValue | undefined; after: ProfileValue | undefined; label: string }) {
+  if (!isRecord(before) && !isRecord(after)) return <Lines label={label} before={plain(before)} after={plain(after)} />;
+  const old = new Map(fieldsOf(before)), now = new Map(fieldsOf(after));
+  const changed = [...new Set([...old.keys(), ...now.keys()])].filter(key => (old.get(key) ?? '') !== (now.get(key) ?? ''));
+  return <div className="gr-diff gr-field-diff" role="group" aria-label={label}>{changed.map(key => <div key={key}>
+    <div className="gr-field-name">{key}</div><Lines before={old.get(key) ?? ''} after={now.get(key) ?? ''} /></div>)}</div>;
 }
 
 function Editor({ item, value, change }: { item: ReviewItem; value: ProfileValue; change: (value: ProfileValue) => void }) {
@@ -60,9 +74,9 @@ function Card({ item, busy, act, reviewer, mark }: { item: ReviewItem; busy: boo
       {proof.source && <p className="gr-link"><a href={/^https?:/.test(String(proof.source)) ? String(proof.source) : `https://${String(proof.source)}`} target="_blank" rel="noreferrer">{String(proof.source)}</a></p>}
     </div> : item.subtitle && item.group !== 'prompts' && <p className="gr-subtitle">{item.subtitle}</p>}
     {editing === undefined && (item.kind || item.group === 'prompts'
-      ? item.kind === 'delete' ? <Diff label={`${item.title} change`} before={textOf(item.before)} after="" />
-        : <Diff label={`${item.title} change`} before={textOf(item.before)} after={textOf(item.current)} />
-      : edited && <Diff label={`${item.title} edits`} before={textOf(item.value)} after={textOf(item.current)} />)}
+      ? item.kind === 'delete' ? <Diff label={`${item.title} change`} before={item.before} after={undefined} />
+        : <Diff label={`${item.title} change`} before={item.before} after={item.current} />
+      : edited && <Diff label={`${item.title} edits`} before={item.value} after={item.current} />)}
     {editing === undefined && !item.kind && item.group !== 'prompts' && <details className="gr-details"><summary>All fields</summary><pre className="re-code">{textOf(item.current)}</pre></details>}
     {editing !== undefined && <div className="gr-edit">
       <Editor item={item} value={editing} change={setEditing} />
