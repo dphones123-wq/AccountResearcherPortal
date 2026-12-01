@@ -10,6 +10,7 @@ import usePageTitle from '../hooks/usePageTitle';
 import useWindowWidth from '../hooks/useWindowWidth';
 import ResearchEditor from './ResearchEditor';
 import Feedback from './Feedback';
+import Meetings from './Meetings';
 import { OnboardingDetail, OnboardingList } from './OnboardingReview';
 import { LANGUAGE_OPTIONS, detectLanguageFromUrl } from '../lib/language-detect';
 import {
@@ -156,6 +157,7 @@ function KeyInfo({ id, question, children }: { id: string; question: string; chi
 }
 
 const NAV = [
+  { path: '/meetings', label: 'Meetings', icon: FileText },
   { path: '/submit', label: 'New brief', icon: Send },
   { path: '/briefs', label: 'Briefs', icon: FileText },
   { path: '/setup', label: 'Setup', icon: Settings },
@@ -544,6 +546,8 @@ export default function LocalApp() {
         <Route path="/setup/onboarding/:id" element={<OnboardingDetail />} />
         <Route path="/tutorial" element={<TutorialPage />} />
         <Route path="/feedback" element={<Feedback />} />
+        <Route path="/meetings" element={<Meetings ready={setup.ready} />} />
+        <Route path="/meetings/:id" element={<Meetings ready={setup.ready} />} />
         <Route path="/submit" element={<SubmitPage ready={setup.ready} />} />
         <Route path="/briefs" element={<BriefsPage />} />
         <Route path="/briefs/:id" element={<BriefPage />} />

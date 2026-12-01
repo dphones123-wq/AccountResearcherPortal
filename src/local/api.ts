@@ -60,6 +60,22 @@ export const getJob = (id: string) => call<LocalJob>(`/api/jobs/${encodeURICompo
 export const createJob = (job: { company: string; url: string; language: string }) =>
   call<LocalJob>('/api/jobs', { method: 'POST', body: JSON.stringify(job) });
 export const briefUrl = (id: string) => `/api/jobs/${encodeURIComponent(id)}/brief.pdf`;
+export interface MeetingInput { company: string; website: string; executive: string; meeting_at: string; objective: string }
+export interface MeetingBrief {
+  schema_version: number; meeting: MeetingInput; vendor: string; provider: string; generated_at: string;
+  sections: { title: string; items: { text: string; kind: 'fact' | 'inference' | 'question'; source_ids: number[] }[] }[];
+  quotes: { quote: string; source_id: number; why_it_matters: string }[];
+  gaps: string[];
+  sources: { id: number; title: string; url: string; date: string | null }[];
+}
+export interface MeetingRecord {
+  id: string; input: MeetingInput; status: 'running' | 'complete' | 'failed';
+  created_at: string; finished_at: string | null; error: string | null; brief: MeetingBrief | null;
+}
+export const listMeetings = () => call<{ meetings: MeetingRecord[] }>('/api/meetings');
+export const getMeeting = (id: string) => call<MeetingRecord>(`/api/meetings/${encodeURIComponent(id)}`);
+export const createMeeting = (input: MeetingInput) => call<MeetingRecord>('/api/meetings', { method: 'POST', body: JSON.stringify(input) });
+export const meetingDownloadUrl = (id: string) => `/api/meetings/${encodeURIComponent(id)}/brief.md`;
 export interface FeedbackStatus { configured: boolean; app_version: string; macos_version: string | null }
 export interface FeedbackAttachment { filename: string; content_type: string; content_base64: string }
 export interface FeedbackInput { type: 'bug' | 'feature'; message: string; attachment?: FeedbackAttachment }
