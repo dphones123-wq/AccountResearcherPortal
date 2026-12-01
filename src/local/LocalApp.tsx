@@ -2,7 +2,7 @@
 // Built with VITE_LOCAL_MODE=1 and served by prospect-research/local/server.mjs.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { Send, FileText, Settings, Sun, Moon, RefreshCw, ExternalLink, Check } from 'lucide-react';
+import { Send, FileText, Settings, Sun, Moon, RefreshCw, ExternalLink, Check, Eye } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import Banner from '../components/Banner';
 import StatusBadge from '../components/StatusBadge';
@@ -158,7 +158,25 @@ const NAV = [
   { path: '/submit', label: 'New brief', icon: Send },
   { path: '/briefs', label: 'Briefs', icon: FileText },
   { path: '/setup', label: 'Setup', icon: Settings },
+  { path: '/tutorial', label: 'Tutorial', icon: Eye },
 ];
+
+const TUTORIAL_VIDEO = `${import.meta.env.BASE_URL}tutorial/guided-review.mp4`;
+
+function TutorialPage() {
+  usePageTitle('Tutorial');
+  return (
+    <div style={{ maxWidth: 960 }}>
+      <div style={headerStyle}><h1 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>Tutorial: reviewing what Account Researcher knows</h1></div>
+      <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 16px', lineHeight: 1.6 }}>
+        A 3-minute narrated walkthrough of guided review: checking a Figma profile drafted from public sources, editing prompts and rules, and signing changes off before they reach a brief.
+      </p>
+      <video controls preload="metadata" src={TUTORIAL_VIDEO} style={{ width: '100%', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg-surface)' }}>
+        Your browser can't play this video.
+      </video>
+    </div>
+  );
+}
 
 function LocalLayout({ children }: { children: React.ReactNode }) {
   const { theme, toggle } = useTheme();
@@ -229,6 +247,7 @@ function SetupPage({ onSaved }: { onSaved: (s: SetupStatus) => void }) {
   useEffect(() => { getSetup().then(setStatus).catch(e => setError(e.message)); }, []);
 
   const changed = Object.values(draft).some(v => v && v.trim());
+  const [watching, setWatching] = useState(false);
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!changed) return;
@@ -261,6 +280,13 @@ function SetupPage({ onSaved }: { onSaved: (s: SetupStatus) => void }) {
   return (
     <div style={{ maxWidth: 560 }}>
       <div style={headerStyle}><h1 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>Setup</h1></div>
+      <section aria-label="Tutorial" style={{ marginBottom: 20, padding: 16, border: '1px solid var(--accent)', borderRadius: 8, background: 'var(--bg-surface)' }}>
+        <h2 style={{ fontSize: 15, fontWeight: 600, margin: '0 0 6px' }}>New here? Watch the 3-minute tutorial</h2>
+        <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 12px' }}>See how to review a vendor profile and change prompts and rules, with narration.</p>
+        <button type="button" style={ghostButton} aria-expanded={watching} onClick={() => setWatching(on => !on)}><Eye size={14} />{watching ? 'Hide tutorial' : 'Watch tutorial'}</button>
+        {/* Plays here rather than navigating, so keys typed below are not lost. */}
+        {watching && <video controls autoPlay preload="metadata" src={TUTORIAL_VIDEO} style={{ display: 'block', width: '100%', marginTop: 12, borderRadius: 8, border: '1px solid var(--border)' }}>Your browser can't play this video.</video>}
+      </section>
       {status && (
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 20, lineHeight: 1.6 }}>
           Briefs run on your own API keys. OpenAI, Exa and Parallel are required; Apollo and TheirStack are optional. Keys are saved in {storeLabel[status.backend]} and never leave this computer except to call that provider.
@@ -514,6 +540,7 @@ export default function LocalApp() {
         <Route path="/setup/research" element={<ResearchEditor />} />
         <Route path="/setup/onboarding" element={<OnboardingList />} />
         <Route path="/setup/onboarding/:id" element={<OnboardingDetail />} />
+        <Route path="/tutorial" element={<TutorialPage />} />
         <Route path="/submit" element={<SubmitPage ready={setup.ready} />} />
         <Route path="/briefs" element={<BriefsPage />} />
         <Route path="/briefs/:id" element={<BriefPage />} />

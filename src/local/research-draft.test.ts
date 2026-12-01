@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ResearchConfig } from './api';
-import { rebaseDraft } from './research-draft';
+import { keepDraft, rebaseDraft } from './research-draft';
 
 const config = (revision: number, prompt: string, profile: Record<string, unknown>): ResearchConfig => ({
   revision, brainId: 'figma', vendorName: 'Figma', profile: profile as ResearchConfig['profile'],
@@ -69,5 +69,30 @@ describe('rebaseDraft', () => {
     expect(rebaseDraft(old, proposed, draft, activated).profile).toEqual({
       capabilities: [{ id: 'a', n: 1 }, { id: 'b', n: 1 }, { id: 'c', n: 2 }]
     });
+  });
+  it('keeps a reviewer correction to one field when the draft later changed another field', () => {
+    const old = config(1, 'a', { capabilities: [{ id: 'd', name: 'Design', evidence: ['x'] }] });
+    const proposed = JSON.stringify([{ capabilities: [{ id: 'd', name: 'Design Pro', evidence: ['x'] }] }, {}]);
+    const draft = config(1, 'a', { capabilities: [{ id: 'd', name: 'Design Pro', evidence: ['x', 'y'] }] });
+    const activated = config(2, 'a', { capabilities: [{ id: 'd', name: 'Design Enterprise', evidence: ['x'] }] });
+    expect(rebaseDraft(old, proposed, draft, activated).profile).toEqual({ capabilities: [{ id: 'd', name: 'Design Enterprise', evidence: ['x', 'y'] }] });
+  });
+  it('keeps a restored live version as the draft after the proposal is signed off', () => {
+    const old = config(1, 'a', { icp: 'old' });
+    const proposed = JSON.stringify([{ icp: 'new' }, { m1: 'p' }]);
+    const next = rebaseDraft(old, proposed, config(1, 'a', { icp: 'old' }), config(2, 'p', { icp: 'new' }));
+    expect([next.prompts[0].text, next.profile]).toEqual(['a', { icp: 'old' }]);
+  });
+  it('undoing an edit by hand keeps reviewer corrections to fields the editor never touched', () => {
+    const old = config(1, 'a', { capabilities: [{ id: 'd', name: 'Design', not_when: 'x' }] });
+    const proposed = JSON.stringify([{ capabilities: [{ id: 'd', name: 'Design Pro', not_when: 'x' }] }, {}]);
+    const activated = config(2, 'a', { capabilities: [{ id: 'd', name: 'Design Pro', not_when: 'reviewer' }] });
+    const next = rebaseDraft(old, proposed, config(1, 'a', { capabilities: [{ id: 'd', name: 'Design', not_when: 'x' }] }), activated);
+    expect(next.profile).toEqual({ capabilities: [{ id: 'd', name: 'Design', not_when: 'reviewer' }] });
+  });
+  it('keepDraft puts a version restored from history on the new version unchanged', () => {
+    const restored = config(1, 'a', { capabilities: [{ id: 'd', name: 'Design', not_when: 'x' }] });
+    const next = keepDraft(restored, config(2, 'p', { capabilities: [{ id: 'd', name: 'Design Pro', not_when: 'reviewer' }] }));
+    expect([next.revision, next.profile, next.prompts[0].text]).toEqual([2, restored.profile, 'a']);
   });
 });

@@ -54,15 +54,27 @@ const byId = (value: unknown): value is Entry[] => Array.isArray(value) && value
 // Walks the draft list in order: entries unchanged since proposing take the activated (reviewed) version,
 // or stay out if review dropped them; edited, new and repeated-id entries come from the draft. Entries
 // only the activated version has (e.g. a deletion review rejected) keep their place unless the draft re-adds them.
+// An entry both edited after proposing and reviewed takes only the fields the draft changed.
+function mergeFields(before: Record<string, unknown>, now: Record<string, unknown>, reviewed: Record<string, unknown>): Entry {
+  const out = { ...reviewed };
+  for (const key of new Set([...Object.keys(before), ...Object.keys(now)])) {
+    if (JSON.stringify(before[key]) === JSON.stringify(now[key])) continue;
+    if (!(key in now)) delete out[key]; else out[key] = now[key];
+  }
+  return out as unknown as Entry;
+}
 function mergeEntries(before: Entry[], now: Entry[], onto: Entry[]) {
   const was = new Map(before.map(e => [e.id, JSON.stringify(e)]));
+  const prior = new Map(before.map(e => [e.id, e as unknown as Record<string, unknown>]));
   const reviewed = new Map(onto.map(e => [e.id, e]));
   const seen = new Set<string>();
   const out: Entry[] = [];
   for (const e of now) {
     const first = !!e.id && !seen.has(e.id);
     seen.add(e.id);
-    if (first && was.get(e.id) === JSON.stringify(e)) { const r = reviewed.get(e.id); if (r) out.push(r); }
+    const r = reviewed.get(e.id);
+    if (first && was.get(e.id) === JSON.stringify(e)) { if (r) out.push(r); }
+    else if (first && r && prior.has(e.id)) out.push(mergeFields(prior.get(e.id)!, e as unknown as Record<string, unknown>, r as unknown as Record<string, unknown>));
     else out.push(e);
   }
   onto.forEach((e, i) => {
@@ -76,6 +88,12 @@ function mergeEntries(before: Entry[], now: Entry[], onto: Entry[]) {
     out.splice(at, 0, e);
   });
   return out;
+}
+
+// A draft loaded from Version history stays exactly as loaded (plus any edits since) on the new version, so it can be proposed as a rollback.
+export function keepDraft(draft: ResearchConfig, activated: ResearchConfig): ResearchConfig {
+  const text = new Map(draft.prompts.map(prompt => [prompt.id, prompt.text]));
+  return { ...activated, profile: draft.profile, prompts: activated.prompts.map(prompt => text.has(prompt.id) ? { ...prompt, text: text.get(prompt.id)! } : prompt) };
 }
 
 export function rebaseDraft(old: ResearchConfig, proposed: string, draft: ResearchConfig, activated: ResearchConfig): ResearchConfig {

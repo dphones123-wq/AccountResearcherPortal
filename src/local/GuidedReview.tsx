@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ProfileValue, ReviewAction, ReviewGroup, ReviewItem, ReviewView, VendorProfile } from './api';
 import { Field, Fields } from './ProfileFields';
 import { diffLines } from './research-draft';
@@ -32,9 +32,11 @@ function Editor({ item, value, change }: { item: ReviewItem; value: ProfileValue
   return <Field name={fieldKey(item)} value={value} change={change} />;
 }
 
-function Card({ item, busy, act, reviewer }: { item: ReviewItem; busy: boolean; act: (action: ReviewAction) => Promise<boolean>; reviewer: string }) {
+function Card({ item, busy, act, reviewer, mark }: { item: ReviewItem; busy: boolean; act: (action: ReviewAction) => Promise<boolean>; reviewer: string; mark: (id: string, unfinished: boolean) => void }) {
   const [editing, setEditing] = useState<ProfileValue | undefined>(undefined);
   const [comment, setComment] = useState<string | null>(null);
+  const unfinished = (editing !== undefined && JSON.stringify(editing) !== JSON.stringify(item.current ?? item.before ?? '')) || !!comment?.trim();
+  useEffect(() => { mark(item.id, unfinished); return () => mark(item.id, false); }, [item.id, unfinished, mark]);
   const { status, comments, changed } = item.review;
   const edited = item.review.edited !== undefined;
   const flagged = item.flags.length > 0;
@@ -94,13 +96,22 @@ function Card({ item, busy, act, reviewer }: { item: ReviewItem; busy: boolean; 
   </article>;
 }
 
-export default function GuidedReview({ view, busy, act, approveAll, signOff, signOffLabel, confirmLabel, signOffNote, children }: {
+export default function GuidedReview({ view, busy, act, approveAll, signOff, signOffLabel, confirmLabel, signOffNote, children, onUnfinished }: {
   view: ReviewView; busy: boolean;
   act: (action: ReviewAction) => Promise<boolean>;
   approveAll: (group?: ReviewGroup) => Promise<boolean>;
   signOff: (by: string, confirm: boolean) => Promise<boolean>;
   signOffLabel: string; confirmLabel: string; signOffNote: ReactNode; children?: ReactNode;
+  onUnfinished?: (unfinished: boolean) => void;
 }) {
+  // Cards report typed-but-unsaved edits and comments so the page can warn before they are lost.
+  const unfinished = useRef(new Set<string>());
+  const mark = useCallback((id: string, on: boolean) => {
+    const set = unfinished.current;
+    const had = set.size > 0;
+    if (on) set.add(id); else set.delete(id);
+    if (had !== set.size > 0) onUnfinished?.(set.size > 0);
+  }, [onUnfinished]);
   const groups = useMemo(() => (Object.keys(groupLabels) as ReviewGroup[]).filter(group => view.items.some(item => item.group === group)), [view.items]);
   const [tab, setTab] = useState<ReviewGroup | undefined>(undefined);
   const active = tab && groups.includes(tab) ? tab : groups[0];
@@ -136,7 +147,7 @@ export default function GuidedReview({ view, busy, act, approveAll, signOff, sig
     </div>
     <div className="gr-cards">
       {/* Hidden rather than unmounted, so unfinished edits and comments survive switching tabs or filters. */}
-      {view.items.map(item => <div key={`${item.id}:${item.hash}`} hidden={!shown.includes(item)}><Card item={item} busy={busy} act={act} reviewer={reviewer} /></div>)}
+      {view.items.map(item => <div key={`${item.id}:${item.hash}`} hidden={!shown.includes(item)}><Card item={item} busy={busy} act={act} reviewer={reviewer} mark={mark} /></div>)}
       {!shown.length && <p className="gr-empty">{attention ? 'Nothing in this section needs attention.' : 'Nothing to review in this section.'}</p>}
     </div>
     {children}

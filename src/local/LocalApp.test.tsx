@@ -183,3 +183,27 @@ test.each(['touch', 'pen'])('%s presses toggle help without opening it on hover'
   fireEvent.click(trigger);
   expect(screen.queryByRole('tooltip')).toBeNull();
 });
+
+test('Setup points new users to the narrated tutorial, which plays in the app', async () => {
+  const setup: SetupStatus = {
+    backend: 'macos',
+    ready: true,
+    keys: {
+      OPENAI_API_KEY: { label: 'OpenAI', required: true, set: true },
+      EXA_API_KEY: { label: 'Exa', required: true, set: true },
+      PARALLEL_API_KEY: { label: 'Parallel', required: true, set: true },
+      THEIRSTACK_API_KEY: { label: 'TheirStack', required: false, set: false },
+      APOLLO_API_KEY: { label: 'Apollo', required: false, set: false },
+    },
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => setup })));
+
+  const { container } = render(<MemoryRouter initialEntries={['/setup']}><LocalApp /></MemoryRouter>);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Watch tutorial' }));
+  await waitFor(() => expect(container.querySelector('video')?.getAttribute('src')).toMatch(/tutorial\/guided-review\.mp4$/));
+  expect(screen.getByRole('heading', { name: 'Setup' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Tutorial' }));
+  await screen.findByRole('heading', { name: /^Tutorial/ });
+  expect(container.querySelector('video')?.getAttribute('src')).toMatch(/tutorial\/guided-review\.mp4$/);
+});
