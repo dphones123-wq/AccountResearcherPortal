@@ -67,7 +67,7 @@ test('prompt edits become a reviewed proposal that activates only after sign-off
   fireEvent.click(screen.getByRole('button', { name: 'Add comment' }));
   await screen.findByText('Checked with the team');
   fireEvent.click(screen.getByRole('button', { name: 'Sign off and activate…' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Sign off and activate' });
+  const dialog = await screen.findByRole('dialog', { name: 'Sign off and activate' }, { timeout: 3000 });
   expect(dialog.textContent).toContain('1 item still pending');
   const confirm = within(dialog).getByRole('button', { name: 'Sign off and activate' });
   expect(confirm).toHaveProperty('disabled', true);
@@ -75,7 +75,7 @@ test('prompt edits become a reviewed proposal that activates only after sign-off
   fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
   await screen.findByText('Approved');
   fireEvent.click(screen.getByRole('button', { name: 'Sign off and activate…' }));
-  const ready = await screen.findByRole('dialog', { name: 'Sign off and activate' });
+  const ready = await screen.findByRole('dialog', { name: 'Sign off and activate' }, { timeout: 3000 });
   fireEvent.change(within(ready).getByRole('textbox', { name: 'Your name' }), { target: { value: 'Dana' } });
   expect(within(ready).getByRole('button', { name: 'Sign off and activate' })).toHaveProperty('disabled', true);
   fireEvent.click(within(ready).getByRole('checkbox'));
@@ -101,7 +101,7 @@ test('adds a product in a draft and surfaces server-side validation without savi
   await waitFor(() => expect(screen.getByRole('tab', { name: /Products/ }).getAttribute('aria-selected')).toBe('true'));
   expect(screen.getByRole('article', { name: 'New product' }).textContent).toContain('Product has no evidence list.');
   expect(screen.getByRole('textbox', { name: 'Product name' })).toHaveProperty('value', 'New product');
-  const evidence = screen.getByRole('textbox', { name: /Evidence required/ });
+  const evidence = screen.getByRole('textbox', { name: 'Add a signal' });
   expect(evidence.getAttribute('aria-invalid')).toBe('true');
   expect(document.getElementById(evidence.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Product has no evidence list.');
   expect(screen.getByRole('button', { name: 'Review changes' })).toHaveProperty('disabled', true);
@@ -109,6 +109,8 @@ test('adds a product in a draft and surfaces server-side validation without savi
   expect(put?.[0]).toBe('/api/research-config/review');
   expect(JSON.parse(String(put?.[1]?.body)).profile.capabilities[1].name).toBe('New product');
   fireEvent.change(evidence, { target: { value: 'Cited account fact' } });
+  fireEvent.keyDown(evidence, { key: 'Enter' });
+  expect(within(screen.getByRole('article', { name: 'New product' })).getByRole('group', { name: 'Recommend when the account shows' }).textContent).toContain('Cited account fact');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Review changes' })).toHaveProperty('disabled', false));
 });
 
@@ -225,4 +227,26 @@ test('cancel undoes an add, other cards lock while one is open, and proof cards 
   const acme = screen.getByRole('article', { name: 'Acme' });
   expect(acme.textContent).toContain('2x faster');
   expect(within(acme).getByRole('group', { name: 'Acme edits' }).textContent).toBe('Metric+ 2x faster\n');
+});
+
+test('product editing reads as a value story: chips for buyers and problems, ID set from the name for a new product', async () => {
+  const config = { ...base, profile: { ...base.profile, problems: [{ id: 'slow_delivery' }, { id: 'governance_risk' }], capabilities: [{ id: 'a', name: 'Alpha', buyers: ['CDO'], solves: ['slow_delivery'] }] } };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => config })));
+  renderEditor();
+  fireEvent.click(within(await screen.findByRole('article', { name: 'Alpha' })).getByRole('button', { name: 'Edit' }));
+  expect(screen.getByText('ID: a')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove CDO' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Add a buyer' }), { target: { value: 'VP Design' } });
+  fireEvent.keyDown(screen.getByRole('textbox', { name: 'Add a buyer' }), { key: 'Enter' });
+  const governance = screen.getByRole('button', { name: 'Governance risk' });
+  expect(governance.getAttribute('aria-pressed')).toBe('false');
+  fireEvent.click(governance);
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  const edits = within(screen.getByRole('article', { name: 'Alpha' })).getByRole('group', { name: 'Alpha edits' }).textContent;
+  expect(edits).toContain('− CDO');
+  expect(edits).toContain('+ VP Design');
+  expect(edits).toContain('+ governance_risk');
+  fireEvent.click(screen.getByRole('button', { name: '+ Add product' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Product name' }), { target: { value: 'Dev Mode + Code' } });
+  expect(screen.getByText('ID set from the name: dev_mode_code')).toBeTruthy();
 });

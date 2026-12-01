@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useId, useMemo, useState } from 'react';
 import type { ProfileValue, ResearchConfig, ResearchIssue, ReviewGroup, VendorProfile } from './api';
 import { Diff, groupLabels } from './GuidedReview';
 import { Field, Fields, Panel } from './ProfileFields';
-import { array, mapping, title } from './profile-values';
+import { ValidationIssues, array, mapping, title } from './profile-values';
 
 // The live configuration as review-style cards: tabs per group, edit in place, then propose for review.
 type State = 'live' | 'edited' | 'added' | 'removed';
@@ -103,25 +103,95 @@ function buildCards(base: ResearchConfig, draft: ResearchConfig, setProfile: (pr
   return { cards, adds };
 }
 
+const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+const words = (id: string) => id.split('_').map(word => word === 'ai' ? 'AI' : word).join(' ').replace(/^[a-z]/, char => char.toUpperCase());
+const outcomes = ['growth', 'velocity', 'quality', 'cost', 'risk', 'talent'];
+const steps: [string, string][] = [['executive_objective', '★'], ['business_outcome', '4'], ['operational_outcome', '3'], ['team_change', '2'], ['feature', '1']];
+
+function useMessages(path: string) {
+  return useContext(ValidationIssues).filter(issue => issue.id === 'profile' && issue.path === path).map(issue => issue.message);
+}
+
+function Problems({ id, messages }: { id: string; messages: string[] }) {
+  return messages.length ? <div id={id} className="re-field-error">{messages.join(' ')}</div> : null;
+}
+
+function ChipList({ label, add, path, values, change }: { label: string; add: string; path: string; values: string[]; change: (values: string[]) => void }) {
+  const id = useId();
+  const messages = useMessages(path);
+  const [text, setText] = useState('');
+  const commit = () => { if (text.trim()) change([...values, text.trim()]); setText(''); };
+  return <div className="cc-group" role="group" aria-labelledby={`${id}l`}>
+    <div id={`${id}l`} className="cc-label">{label}</div>
+    <div className="cc-chips">
+      {values.map((value, i) => <span key={i} className="cc-chip cc-on">{value}<button type="button" aria-label={`Remove ${value}`} onClick={() => change(values.filter((_, j) => j !== i))}>×</button></span>)}
+      <input className="cc-add" aria-label={add} placeholder={`${add}…`} value={text} onChange={event => setText(event.target.value)}
+        onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); commit(); } }} onBlur={commit}
+        {...messages.length ? { 'aria-invalid': true, 'aria-describedby': `${id}e` } : {}} />
+    </div>
+    <Problems id={`${id}e`} messages={messages} />
+  </div>;
+}
+
+function Toggles({ label, path, options, selected, change }: { label: string; path: string; options: [string, string][]; selected: string[]; change: (values: string[]) => void }) {
+  const id = useId();
+  const messages = useMessages(path);
+  const all = [...options, ...selected.filter(item => !options.some(([key]) => key === item)).map(item => [item, words(item)] as [string, string])];
+  return <div className="cc-group" role="group" aria-labelledby={`${id}l`}>
+    <div id={`${id}l`} className="cc-label">{label}</div>
+    <div className="cc-chips">{all.map(([key, name]) => <button type="button" key={key} className={`cc-chip${selected.includes(key) ? ' cc-on' : ''}`} aria-pressed={selected.includes(key)}
+      onClick={() => change(selected.includes(key) ? selected.filter(item => item !== key) : [...selected, key])}>{name}</button>)}</div>
+    <Problems id={`${id}e`} messages={messages} />
+  </div>;
+}
+
+function Text({ label, path, value, change, className }: { label: string; path: string; value: string; change: (value: string) => void; className?: string }) {
+  const id = useId();
+  const messages = useMessages(path);
+  return <label className={className}>{label}<textarea rows={Math.max(1, Math.ceil(value.length / 90))} value={value} onChange={event => change(event.target.value)}
+    {...messages.length ? { 'aria-invalid': true, 'aria-describedby': id } : {}} /><Problems id={id} messages={messages} /></label>;
+}
+
+// One column that reads like the pitch: who buys it and why, the value ladder from objective down to feature,
+// then the recommendation criteria folded away. The ID is fixed once the product exists.
 function ProductForm({ card, value, profile, change }: { card: EditCard; value: VendorProfile; profile: VendorProfile; change: (value: VendorProfile) => void }) {
   const path = card.path;
-  return <>
-    <Panel heading="Product details"><div className="re-fields">
-      {['name', 'id', 'solves', 'buyers'].map(name => <Field key={name} name={name === 'name' ? 'product_name' : name} path={`${path}.${name}`} value={value[name] ?? (name === 'solves' || name === 'buyers' ? [] : '')} change={next => change({ ...value, [name]: next })}
-        choices={name === 'solves' ? array(profile.problems).map(row => [str(mapping(row).id), str(mapping(row).id).replaceAll('_', ' ')]) : undefined} />)}
-    </div></Panel>
-    <Panel heading="Value ladder"><div className="re-fields">
-      {Object.entries({ ...ladder, ...mapping(value.value_ladder) }).map(([name, item]) =>
-        <Field key={name} name={name} path={`${path}.value_ladder.${name}`} value={item} change={next => change({ ...value, value_ladder: { ...mapping(value.value_ladder), [name]: next } })}
-          choices={name === 'business_outcome' ? array(profile.executive_outcomes).map(outcome => [String(outcome), String(outcome)]) : undefined} />)}
-    </div></Panel>
-    <Panel heading="Recommendation criteria"><div className="re-fields">
-      <Field name="evidence" path={`${path}.evidence`} value={value.evidence ?? []} change={evidence => change({ ...value, evidence })} />
-      <Field name="not_when" path={`${path}.not_when`} value={value.not_when ?? ''} change={not_when => change({ ...value, not_when })} />
-    </div></Panel>
-    {Object.keys(value).some(key => !(key in product)) && <Panel heading="Additional product details"><Fields path={path}
-      item={Object.fromEntries(Object.entries(value).filter(([key]) => !(key in product)))} change={other => change({ ...value, ...other })} /></Panel>}
-  </>;
+  const issues = useContext(ValidationIssues).filter(issue => issue.id === 'profile' && issue.path?.startsWith(`${path}.`));
+  const ladderValue: VendorProfile = { ...ladder, ...mapping(value.value_ladder) };
+  const setLadder = (name: string, next: ProfileValue) => change({ ...value, value_ladder: { ...ladderValue, [name]: next } });
+  const evidence = lines(value.evidence);
+  const extra = Object.fromEntries(Object.entries(value).filter(([key]) => !(key in product)));
+  const later = issues.some(issue => /\.(evidence|not_when)$/.test(issue.path ?? '') || !issue.path?.slice(path.length + 1).split('.')[0].match(/^(name|id|solves|buyers|value_ladder)$/));
+  const [more, setMore] = useState(later);
+  useEffect(() => { if (later) setMore(true); }, [later]);
+  const nameMessages = useMessages(`${path}.name`);
+  const idMessages = useMessages(`${path}.id`);
+  const derived = card.state === 'added';
+  const rename = (name: string) => change({ ...value, name, ...derived && (!str(value.id) || str(value.id) === slug(str(value.name))) ? { id: slug(name) } : {} });
+  const problems = array(profile.problems).map(row => str(mapping(row).id)).filter(Boolean).map(id => [id, words(id)] as [string, string]);
+  const known = array(profile.executive_outcomes).map(String);
+  return <div className="cc-product">
+    <label className="cc-name">Product name<input value={str(value.name)} onChange={event => rename(event.target.value)} {...nameMessages.length ? { 'aria-invalid': true } : {}} /></label>
+    <Problems id={`${path}-name`} messages={nameMessages} />
+    {idMessages.length
+      ? <Field name="id" path={`${path}.id`} value={str(value.id)} change={id => change({ ...value, id })} />
+      : <p className="cc-id">{derived ? `ID set from the name${str(value.id) ? `: ${str(value.id)}` : ''}` : `ID: ${str(value.id)}`}</p>}
+    <ChipList label="Who buys it" add="Add a buyer" path={`${path}.buyers`} values={lines(value.buyers)} change={buyers => change({ ...value, buyers })} />
+    <Toggles label="Problems it solves" path={`${path}.solves`} options={problems} selected={lines(value.solves)} change={solves => change({ ...value, solves })} />
+    <div className="cc-label">How it creates value</div>
+    <ol className="cc-ladder">{steps.map(([name, mark]) => <li key={name} className={name === 'executive_objective' ? 'cc-top' : undefined} data-mark={mark}>
+      {name === 'business_outcome'
+        ? <Toggles label="Business outcome" path={`${path}.value_ladder.${name}`} options={(known.length ? known : outcomes).map(item => [item, words(item)])}
+          selected={lines(ladderValue.business_outcome)} change={next => setLadder(name, next)} />
+        : <Text label={title(name)} path={`${path}.value_ladder.${name}`} value={str(ladderValue[name])} change={next => setLadder(name, next)} />}
+    </li>)}</ol>
+    <details className="cc-more" open={more} onToggle={event => setMore(event.currentTarget.open)}>
+      <summary>When to recommend it <span>· {evidence.length} {evidence.length === 1 ? 'signal' : 'signals'} · {str(value.not_when) ? '1 exclusion' : 'no exclusion'}</span></summary>
+      <div className="cc-more-body"><ChipList label="Recommend when the account shows" add="Add a signal" path={`${path}.evidence`} values={evidence} change={next => change({ ...value, evidence: next })} />
+      <Text label="Don't recommend when" path={`${path}.not_when`} value={str(value.not_when)} change={not_when => change({ ...value, not_when })} />
+      {Object.keys(extra).length > 0 && <Panel heading="Other details"><Fields path={path} item={extra} change={other => change({ ...value, ...other })} /></Panel>}</div>
+    </details>
+  </div>;
 }
 
 function Summary({ value }: { value: ProfileValue }) {
@@ -154,7 +224,7 @@ function Card({ card, profile, open, start, done, cancel, issues, disabled }: {
       {item.quote && <blockquote>“{str(item.quote)}”{item.quote_by ? <small> · {str(item.quote_by)}</small> : null}</blockquote>}
       {item.metric && <p><strong>Metric:</strong> {str(item.metric)}</p>}
       {item.source && <p className="gr-link"><a href={/^https?:/.test(str(item.source)) ? str(item.source) : `https://${str(item.source)}`} target="_blank" rel="noreferrer">{str(item.source)}</a></p>}
-    </div> : card.subtitle && card.form !== 'text' && <p className="gr-subtitle">{card.subtitle}</p>}
+    </div> : card.subtitle && card.form !== 'text' && !(open && card.form === 'product') && <p className="gr-subtitle">{card.subtitle}</p>}
     {card.form === 'text' && !open && <p className="cc-text">{str(card.value) || <em>Empty rule</em>}</p>}
     {!open && card.state === 'edited' && <Diff label={`${card.title} edits`} before={card.live} after={card.value} />}
     {!open && card.form !== 'text' && card.group !== 'proof' && <details className="gr-details"><summary>{card.form === 'prompt' ? 'Show prompt' : 'Details'}</summary>
