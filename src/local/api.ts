@@ -76,6 +76,13 @@ export const listMeetings = () => call<{ meetings: MeetingRecord[] }>('/api/meet
 export const getMeeting = (id: string) => call<MeetingRecord>(`/api/meetings/${encodeURIComponent(id)}`);
 export const createMeeting = (input: MeetingInput) => call<MeetingRecord>('/api/meetings', { method: 'POST', body: JSON.stringify(input) });
 export const meetingDownloadUrl = (id: string) => `/api/meetings/${encodeURIComponent(id)}/brief.md`;
+export interface MeetingExecutive { name: string; title: string }
+export interface MeetingExecutives {
+  executives: MeetingExecutive[];
+  brief: { id: string; company: string; website: string; finished_at: string | null } | null;
+}
+export const getMeetingExecutives = (company: string, website: string) =>
+  call<MeetingExecutives>(`/api/meeting-executives?${new URLSearchParams({ company, website })}`);
 export interface FeedbackStatus { configured: boolean; app_version: string; macos_version: string | null }
 export interface FeedbackAttachment { filename: string; content_type: string; content_base64: string }
 export interface FeedbackInput { type: 'bug' | 'feature'; message: string; attachment?: FeedbackAttachment }

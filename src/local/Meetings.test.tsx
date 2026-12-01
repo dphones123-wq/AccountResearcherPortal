@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Meetings from './Meetings';
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -47,5 +47,63 @@ test('starts a blank new meeting after a successful submission', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Generate meeting brief' }));
   await screen.findByRole('link', { name: 'Download brief' });
   fireEvent.click(screen.getByRole('link', { name: 'New meeting' }));
+  await waitFor(() => expect(screen.queryByText('Loading meetings…')).toBeNull());
   for (const label of [/^Company$/, /Company website/, /^Executive$/, /Meeting date and time/, /What do you want to learn/]) expect(screen.getByLabelText(label)).toHaveProperty('value', '');
+});
+
+const executives = { executives: [{ name: 'Matej Pfajfar', title: 'Group Chief Technology Officer' }, { name: 'TS Anil', title: 'Group Chief Executive Officer' }], brief: { id: 'saved-monzo', company: 'Monzo', website: 'https://monzo.com', finished_at: '2030-01-01' } };
+test('searches saved executives by role, supports keyboard selection and submits the selected person', async () => {
+  const fetcher = vi.fn(async (url: string, init?: RequestInit) => ({ ok: true, json: async () => url.startsWith('/api/meeting-executives?') ? executives : init?.method === 'POST' || url !== '/api/meetings' ? record : { meetings: [] } }));
+  vi.stubGlobal('fetch', fetcher); mount(); await screen.findByText('No meeting briefs yet');
+  fireEvent.change(screen.getByLabelText('Company'), { target: { value: 'Monzo' } });
+  fireEvent.change(screen.getByLabelText(/Company website/), { target: { value: 'monzo.com' } });
+  await screen.findByText(/Choose from your saved brief/);
+  const executive = screen.getByRole('combobox', { name: 'Executive' });
+  fireEvent.click(screen.getByRole('button', { name: 'Show executives from saved brief' }));
+  expect(screen.getAllByRole('option')).toHaveLength(2);
+  fireEvent.change(executive, { target: { value: 'Technology' } });
+  expect(screen.getAllByRole('option')).toHaveLength(1);
+  fireEvent.keyDown(executive, { key: 'ArrowDown' }); fireEvent.keyDown(executive, { key: 'Enter' });
+  expect(executive).toHaveProperty('value', 'Matej Pfajfar, Group Chief Technology Officer');
+  expect(screen.queryByRole('listbox')).toBeNull();
+  expect(screen.getByRole('link', { name: 'View account brief' }).getAttribute('href')).toBe('/api/jobs/saved-monzo/brief.pdf');
+  fireEvent.change(screen.getByLabelText(/Meeting date and time/), { target: { value: '2099-01-01T12:00' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Generate meeting brief' }));
+  await screen.findByRole('link', { name: 'Download brief' });
+  expect(JSON.parse(String(fetcher.mock.calls.find(([, init]) => init?.method === 'POST')![1]?.body)).executive).toBe('Matej Pfajfar, Group Chief Technology Officer');
+});
+
+test('keeps manual entry available if saved executives cannot be loaded', async () => {
+  const fetcher = vi.fn(async (url: string, init?: RequestInit) => ({ ok: url === '/api/meetings' && init?.method !== 'POST', json: async () => init?.method === 'POST' ? { error: 'Fixture submit stopped' } : { meetings: [] } }));
+  vi.stubGlobal('fetch', fetcher); mount(); await screen.findByText('No meeting briefs yet');
+  fireEvent.change(screen.getByLabelText('Company'), { target: { value: 'Monzo' } });
+  fireEvent.change(screen.getByLabelText(/Company website/), { target: { value: 'monzo.com' } });
+  await screen.findByText(/Could not load saved executives/);
+  fireEvent.change(screen.getByRole('combobox', { name: 'Executive' }), { target: { value: 'Someone not in the brief' } });
+  fireEvent.change(screen.getByLabelText(/Meeting date and time/), { target: { value: '2099-01-01T12:00' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Generate meeting brief' }));
+  await screen.findByRole('alert');
+  expect(JSON.parse(String(fetcher.mock.calls.find(([, init]) => init?.method === 'POST')![1]?.body)).executive).toBe('Someone not in the brief');
+});
+
+test('clears the executive on company changes and ignores stale lookups', async () => {
+  let finishOld: (value: unknown) => void = () => {};
+  let oldRequested = false;
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => {
+    if (!url.startsWith('/api/meeting-executives?')) return { meetings: [] };
+    if (new URL(url, 'http://localhost').searchParams.get('company') === 'Monzo') { oldRequested = true; return new Promise(resolve => { finishOld = resolve; }); }
+    return { executives: [{ name: 'Other Executive', title: 'CTO' }], brief: { ...executives.brief, company: 'Other Company' } };
+  } })));
+  mount(); await screen.findByText('No meeting briefs yet');
+  fireEvent.change(screen.getByLabelText('Company'), { target: { value: 'Monzo' } });
+  fireEvent.change(screen.getByLabelText(/Company website/), { target: { value: 'monzo.com' } });
+  await waitFor(() => expect(oldRequested).toBe(true));
+  fireEvent.change(screen.getByLabelText('Executive'), { target: { value: 'Previous Executive' } });
+  fireEvent.change(screen.getByLabelText('Company'), { target: { value: 'Other Company' } });
+  expect(screen.getByLabelText('Executive')).toHaveProperty('value', '');
+  await screen.findByText(/Choose from your saved brief/);
+  finishOld(executives);
+  fireEvent.click(screen.getByRole('button', { name: 'Show executives from saved brief' }));
+  expect(screen.getByRole('option', { name: /Other Executive/ })).toBeTruthy();
+  expect(screen.queryByRole('option', { name: /Matej/ })).toBeNull();
 });

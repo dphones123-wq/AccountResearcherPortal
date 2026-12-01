@@ -1,12 +1,80 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Banner from '../components/Banner';
 import StatusBadge from '../components/StatusBadge';
 import usePageTitle from '../hooks/usePageTitle';
-import { createMeeting, getMeeting, listMeetings, meetingDownloadUrl, type MeetingRecord } from './api';
+import { briefUrl, createMeeting, getMeeting, getMeetingExecutives, listMeetings, meetingDownloadUrl, type MeetingExecutive, type MeetingExecutives, type MeetingRecord } from './api';
 import './meetings.css';
 
 const when = (value: string) => new Date(value).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+
+function ExecutivePicker({ company, website, value, onChange }: { company: string; website: string; value: string; onChange: (value: string) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [source, setSource] = useState<MeetingExecutives | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [filtering, setFiltering] = useState(false);
+  const [active, setActive] = useState(-1);
+  useEffect(() => {
+    let cancelled = false;
+    setSource(null); setFailed(false); setOpen(false); setActive(-1); setFiltering(false);
+    const canLookUp = !!company.trim() && !!website.trim();
+    setLoading(canLookUp);
+    const timer = canLookUp ? setTimeout(() => {
+      getMeetingExecutives(company.trim(), website.trim()).then(result => {
+        if (!cancelled) setSource(result);
+      }).catch(() => { if (!cancelled) setFailed(true); })
+        .finally(() => { if (!cancelled) setLoading(false); });
+    }, 250) : undefined;
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [company, website]);
+  const suggestions = source?.executives ?? [];
+  const words = filtering ? value.toLowerCase().split(/[\s,]+/).filter(Boolean) : [];
+  const matches = suggestions.filter(person => words.every(word => `${person.name} ${person.title}`.toLowerCase().includes(word)));
+  const expanded = open && suggestions.length > 0;
+  function choose(person: MeetingExecutive) {
+    const label = person.title ? `${person.name}, ${person.title}` : person.name;
+    onChange(label.length <= 200 ? label : person.name);
+    input.current?.focus(); setFiltering(false); setOpen(false); setActive(-1);
+  }
+  function keyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Escape') { setOpen(false); setActive(-1); return; }
+    if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && suggestions.length) {
+      event.preventDefault();
+      if (!expanded) { setFiltering(false); setOpen(true); setActive(event.key === 'ArrowDown' ? 0 : suggestions.length - 1); }
+      else if (matches.length) setActive(index => event.key === 'ArrowDown' ? (index + 1) % matches.length : (index <= 0 ? matches.length - 1 : index - 1));
+    } else if (event.key === 'Enter' && expanded && matches[active]) {
+      event.preventDefault(); choose(matches[active]);
+    }
+  }
+  return <div className="meeting-field">
+    <label htmlFor="meeting-executive">Executive</label>
+    <div className="meeting-executive-picker" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
+      <div className="meeting-executive-control">
+        <input id="meeting-executive" ref={input} required maxLength={200} value={value} role="combobox" autoComplete="off"
+          aria-autocomplete="list" aria-expanded={expanded} aria-controls={expanded ? 'meeting-executive-options' : undefined}
+          aria-activedescendant={expanded && matches[active] ? `meeting-executive-${active}` : undefined} aria-describedby="meeting-executive-hint"
+          onChange={event => { onChange(event.target.value); setFiltering(true); setOpen(true); setActive(-1); }}
+          onFocus={() => setOpen(true)} onKeyDown={keyDown} placeholder="Search saved executives or type a name" />
+        <button type="button" className="meeting-executive-toggle" aria-label="Show executives from saved brief" disabled={!suggestions.length}
+          onMouseDown={event => event.preventDefault()} onClick={() => { input.current?.focus(); setFiltering(false); setOpen(!expanded); setActive(-1); }}><span aria-hidden="true">▾</span></button>
+      </div>
+      {expanded && <div id="meeting-executive-options" className="meeting-executive-options" role="listbox" aria-label="Executives from saved account brief">
+        {matches.map((person, index) => <button type="button" role="option" id={`meeting-executive-${index}`} key={`${person.name}:${person.title}`} tabIndex={-1}
+          aria-selected={active === index} className="meeting-executive-option" onMouseDown={event => event.preventDefault()}
+          onMouseEnter={() => setActive(index)} onClick={() => choose(person)}><strong>{person.name}</strong><span>{person.title}</span></button>)}
+        {!matches.length && <p className="meeting-hint" role="status">No matching saved executive. Use the name you typed.</p>}
+      </div>}
+    </div>
+    <div id="meeting-executive-hint" className="meeting-hint" aria-live="polite">
+      {loading ? 'Checking saved account briefs…' : failed ? 'Could not load saved executives. You can still type any name.' : source?.brief ? <>
+        {suggestions.length ? 'Choose from your saved brief, or type anyone else.' : 'No saved executives in this brief. Type an executive’s name.'} {' '}
+        <a href={briefUrl(source.brief.id)} target="_blank" rel="noreferrer">View account brief</a>
+      </> : company.trim() && website.trim() ? 'No saved account brief matches this company and website. Type an executive’s name.' : 'Add the company and website to see executives from its saved account brief.'}
+    </div>
+  </div>;
+}
 
 export default function Meetings({ ready }: { ready: boolean }) {
   usePageTitle('Meetings');
@@ -72,10 +140,10 @@ export default function Meetings({ ready }: { ready: boolean }) {
         <h2>Prepare a meeting brief</h2>
         <p className="meeting-muted">Research one executive at a confirmed company. Briefs stay on this computer.</p>
         <form onSubmit={submit} className="meeting-form">
-          <label>Company<input required maxLength={200} value={company} onChange={e => setCompany(e.target.value)} placeholder="e.g. Monzo" autoComplete="organization" /></label>
-          <label>Company website<input required maxLength={500} value={website} onChange={e => setWebsite(e.target.value)} placeholder="e.g. monzo.com" inputMode="url" />
+          <label>Company<input required maxLength={200} value={company} onChange={e => { setCompany(e.target.value); setExecutive(''); }} placeholder="e.g. Monzo" autoComplete="organization" /></label>
+          <label>Company website<input required maxLength={500} value={website} onChange={e => { setWebsite(e.target.value); setExecutive(''); }} placeholder="e.g. monzo.com" inputMode="url" />
             <span className="meeting-hint">Use the company’s own website to disambiguate its identity.</span></label>
-          <label>Executive<input required maxLength={200} value={executive} onChange={e => setExecutive(e.target.value)} placeholder="Full name and role, if known" /></label>
+          <ExecutivePicker company={company} website={website} value={executive} onChange={setExecutive} />
           <label>Meeting date and time<input required type="datetime-local" value={date} onChange={e => setDate(e.target.value)} />
             <span className="meeting-hint">Your timezone: {Intl.DateTimeFormat().resolvedOptions().timeZone}</span></label>
           <label className="meeting-wide">What do you want to learn? <span className="meeting-optional">Optional</span>
