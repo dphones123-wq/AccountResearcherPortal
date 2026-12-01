@@ -54,11 +54,17 @@ test('completed local jobs open the in-app brief and expose an attachment downlo
   expect(screen.getByRole('button', { name: 'Back to briefs' })).toBeTruthy();
 });
 
-test.each([false, true])('Feedback navigation reflects API availability (%s), not whether forwarding is configured', async available => {
+test.each([
+  { status: 404, configured: false, available: false },
+  { status: 200, configured: false, available: true },
+  { status: 200, configured: true, available: true },
+  { status: 503, configured: false, available: true },
+  { status: 0, configured: false, available: true },
+])('Feedback navigation gates only an absent endpoint ($status, configured:$configured)', async ({ status, configured, available }) => {
   vi.stubGlobal('fetch', vi.fn(async (path: string) => ({
-    ok: path !== '/api/feedback' || available,
-    status: path === '/api/feedback' && !available ? 404 : 200,
-    json: async () => path === '/api/feedback' ? (available ? { configured: false } : { error: 'Not found' })
+    ok: path !== '/api/feedback' || status === 200,
+    status: path === '/api/feedback' ? status : 200,
+    json: async () => path === '/api/feedback' ? (available ? { configured } : { error: 'Not found' })
       : path === '/api/jobs' ? { jobs: [], active: null } : { ready: true },
   })));
   render(<MemoryRouter initialEntries={[available ? '/briefs' : '/feedback']}><LocalApp /></MemoryRouter>);

@@ -14,7 +14,7 @@ import BriefDocument from './BriefDocument';
 import { OnboardingDetail, OnboardingList } from './OnboardingReview';
 import { LANGUAGE_OPTIONS, detectLanguageFromUrl } from '../lib/language-detect';
 import {
-  getSetup, saveKeys, listJobs, getJob, createJob, briefUrl, getFeedbackStatus,
+  getSetup, saveKeys, listJobs, getJob, createJob, briefUrl, supportsFeedback,
   type SetupStatus, type LocalJob, type KeyName,
 } from './api';
 
@@ -535,9 +535,7 @@ export default function LocalApp() {
   useEffect(() => {
     let cancelled = false;
     // A rebuilt portal can also run on older local servers without Feedback.
-    getFeedbackStatus().then(status => {
-      if (!cancelled) setFeedbackAvailable(typeof status.configured === 'boolean');
-    }).catch(() => { if (!cancelled) setFeedbackAvailable(false); });
+    supportsFeedback().then(supported => { if (!cancelled) setFeedbackAvailable(supported); });
     return () => { cancelled = true; };
   }, []);
 

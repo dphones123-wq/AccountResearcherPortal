@@ -74,6 +74,12 @@ export interface FeedbackStatus { configured: boolean; app_version: string; maco
 export interface FeedbackAttachment { filename: string; content_type: string; content_base64: string }
 export interface FeedbackInput { type: 'bug' | 'feature'; message: string; attachment?: FeedbackAttachment }
 export const getFeedbackStatus = () => call<FeedbackStatus>('/api/feedback');
+// Only an explicit missing endpoint means this is an older local server.
+// Leave transient failures to the Feedback page's existing retry flow.
+export async function supportsFeedback(): Promise<boolean> {
+  try { return (await fetch('/api/feedback')).status !== 404; }
+  catch { return true; }
+}
 export const sendFeedback = (input: FeedbackInput) => call<{ sent: boolean }>('/api/feedback', { method: 'POST', body: JSON.stringify(input) });
 export const getResearchConfig = () => call<ResearchConfig>('/api/research-config');
 export const getResearchHistory = () => call<{ versions: ResearchVersion[] }>('/api/research-config/versions');
