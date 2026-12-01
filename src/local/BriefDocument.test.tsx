@@ -7,7 +7,11 @@ import LocalApp from './LocalApp';
 afterEach(() => vi.unstubAllGlobals());
 
 const data = {
-  pov_json: { company: 'Acme', about: { who_they_are: 'Acme builds design tools for teams.' }, sources_used: [{ url: 'https://acme.example/report', title: 'Annual report' }] },
+  pov_json: {
+    company: 'Acme', about: { who_they_are: 'Acme builds design tools for teams.' },
+    why_anything: { strategic_objectives: [{ objective: 'Expand design velocity', detail: 'Launch shared product systems.' }] },
+    sources_used: [{ url: 'https://acme.example/report', title: 'Annual report' }],
+  },
   personas_json: { matrix: { engineering: { eb: [{ name: 'Ada Lovelace', title: 'CTO' }] } } },
   hooks_json: null, value_pyramid: null, schema_version: 2, market: 'en',
 };
@@ -31,6 +35,16 @@ test('renders the shared brief sections and expands contacts using the local API
   expect(contact.getAttribute('aria-expanded')).toBe('false');
   fireEvent.click(screen.getByText('Sources'));
   expect(screen.getByRole('link', { name: /Annual report/ }).getAttribute('href')).toBe('https://acme.example/report');
+  fireEvent.click(screen.getByRole('button', { name: /Why Anything/ }));
+  const objective = screen.getByRole('button', { name: 'Expand design velocity' });
+  fireEvent.click(objective);
+  expect(screen.getByText('Launch shared product systems.')).toBeTruthy();
+  fireEvent.click(screen.getByText('Expand design velocity'));
+  expect(objective.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.keyDown(objective, { key: 'Enter' });
+  expect(objective.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.keyDown(objective, { key: ' ' });
+  expect(objective.getAttribute('aria-expanded')).toBe('false');
   expect(fetcher.mock.calls).toEqual([['/api/jobs/job-123/brief.json', { headers: undefined }]]);
 });
 

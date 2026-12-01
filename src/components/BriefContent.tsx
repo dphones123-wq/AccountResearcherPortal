@@ -551,15 +551,12 @@ export function Section({
   );
 }
 
-function ItemChevron({
-  open, onClick,
-}: {
+function ItemChevron({ open }: {
   open: boolean;
-  onClick: () => void;
 }) {
   return (
-    <div
-      onClick={onClick}
+    <span
+      aria-hidden="true"
       style={{
         width: 22, height: 22, borderRadius: 5,
         background: open ? 'var(--badge-indigo-bg)' : 'var(--brief-surface)',
@@ -574,7 +571,7 @@ function ItemChevron({
       }}>
         <path d="M2 3.5L5 6.5L8 3.5" stroke={open ? '#4361ee' : '#78716c'} strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-    </div>
+    </span>
   );
 }
 
@@ -1642,11 +1639,12 @@ function ExpandableObjective({ objective, index, sources, onCitationClick }: { o
         role={detail ? 'button' : undefined}
         tabIndex={detail ? 0 : undefined}
         aria-expanded={detail ? open : undefined}
+        onClick={() => detail && setOpen(o => !o)}
         onKeyDown={event => detail && activateDisclosure(event, () => setOpen(o => !o))}
         style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}
       >
-        {detail && <ItemChevron open={open} onClick={() => setOpen(o => !o)} />}
-        <div style={{ flex: 1, cursor: detail ? 'pointer' : 'default' }} onClick={() => detail && setOpen(o => !o)}>
+        {detail && <ItemChevron open={open} />}
+        <div style={{ flex: 1, cursor: detail ? 'pointer' : 'default' }}>
           <CitedProse text={title} sources={sources} style={{ fontSize: 17, fontWeight: 500, lineHeight: 1.5 }} onCitationClick={onCitationClick} />
         </div>
       </div>
@@ -2040,7 +2038,7 @@ function DeepDiveSubsection({ heading, body, defaultOpen = false }: { heading: s
           borderBottom: `1px solid ${COLORS.borderLight}`,
         }}
       >
-        <ItemChevron open={open} onClick={() => {}} />
+        <ItemChevron open={open} />
         <span style={{ fontSize: 16, fontWeight: 500, color: COLORS.body, fontFamily: FONTS.sans }}>
           {heading}
         </span>
