@@ -19,7 +19,7 @@ function readAttachment(file: File): Promise<FeedbackAttachment> {
 
 export default function Feedback() {
   usePageTitle('Feedback');
-  const [status, setStatus] = useState<FeedbackStatus | null>(null);
+  const [status, setStatus] = useState<FeedbackStatus | null>();
   const [type, setType] = useState<'bug' | 'feature'>('bug');
   const [message, setMessage] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -56,7 +56,8 @@ export default function Feedback() {
 
   return <section className="local-feedback" aria-labelledby="feedback-title">
     <header><h1 id="feedback-title">Feedback</h1><p>Report a problem or tell us what would make Account Researcher better.</p></header>
-    {sent ? <div className="feedback-success" role="status">
+    {status === null ? <p className="feedback-notice" role="status">This version of Account Researcher does not support sending feedback in the app.</p>
+    : sent ? <div className="feedback-success" role="status">
       <h2>Thanks — your feedback was sent.</h2><p>The feedback team will review it and can reply to your email.</p>
       <button type="button" onClick={() => setSent(false)}>Send more feedback</button>
     </div> : <form onSubmit={event => void submit(event)}>

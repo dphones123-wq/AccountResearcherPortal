@@ -87,6 +87,69 @@ test('prompt edits become a reviewed proposal that activates only after sign-off
   expect(JSON.parse(String(signoff?.[1]?.body))).toEqual({ by: 'Dana', confirm: true });
 });
 
+test('returning the only proposed prompt to its live text stays unsaved and survives sign-off', async () => {
+  if (!HTMLDialogElement.prototype.showModal) HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  const approved = reviewOf('Proposed text', { status: 'approved' });
+  vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+    let json: unknown = path === '/api/research-config' ? base : { ready: false, keys: {} };
+    if (path === '/api/research-config/review') json = { review: init?.method === 'PUT' ? approved : null };
+    if (path.endsWith('/signoff')) json = { config: { ...base, revision: 2, prompts: [{ ...base.prompts[0], text: 'Proposed text' }] } };
+    return { ok: true, json: async () => json };
+  }));
+  renderEditor(<LocalApp />);
+  fireEvent.click(await screen.findByRole('tab', { name: 'Prompts' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Prompt text' }), { target: { value: 'Proposed text' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Back to editing' }));
+  fireEvent.click(screen.getByRole('tab', { name: /Prompts/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Undo edits' }));
+  const unload = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(unload);
+  expect(unload.defaultPrevented).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Briefs' }));
+  const discard = await screen.findByRole('dialog', { name: 'Discard unsaved changes?' });
+  fireEvent.click(within(discard).getByRole('button', { name: 'Keep editing' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Open review' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Sign off and activate…' }));
+  const confirm = await screen.findByRole('dialog', { name: 'Sign off and activate' });
+  fireEvent.change(within(confirm).getByRole('textbox', { name: 'Your name' }), { target: { value: 'Dana' } });
+  fireEvent.click(within(confirm).getByRole('checkbox'));
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Sign off and activate' }));
+  await screen.findByText(/Edits you made after proposing are still in your draft/);
+  fireEvent.click(screen.getByRole('tab', { name: /Prompts/ }));
+  expect(screen.getByLabelText('Sample prompt edits').textContent).toBe('− Proposed text\n+ Saved text\n');
+});
+
+test('asks before replacing a proposal reopened from a different editing session', async () => {
+  if (!HTMLDialogElement.prototype.showModal) HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  const request = vi.fn(async (path: string, init?: RequestInit) => ({
+    ok: true, json: async () => path === '/api/research-config' ? base
+      : { review: reviewOf(init?.method === 'PUT' ? 'Replacement text' : 'Earlier proposal') },
+  }));
+  vi.stubGlobal('fetch', request);
+  renderEditor();
+  await screen.findByRole('button', { name: 'Open review' });
+  fireEvent.click(screen.getByRole('tab', { name: 'Prompts' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  const text = screen.getByRole('textbox', { name: 'Prompt text' });
+  expect(text).toHaveProperty('value', 'Saved text');
+  fireEvent.change(text, { target: { value: 'Replacement text' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  const propose = screen.getByRole('button', { name: 'Review changes' });
+  const proposals = () => request.mock.calls.filter(([, init]) => init?.method === 'PUT');
+  fireEvent.click(propose);
+  const dialog = await screen.findByRole('dialog', { name: 'Replace the saved proposal?' });
+  expect(proposals()).toHaveLength(0);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+  expect(proposals()).toHaveLength(0);
+  fireEvent.click(propose);
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Replace the saved proposal?' })).getByRole('button', { name: 'Replace proposal' }));
+  expect((await screen.findByLabelText('Sample prompt change')).textContent).toContain('Replacement text');
+  expect(proposals()).toHaveLength(1);
+});
+
 test('adds a product in a draft and surfaces server-side validation without saving', async () => {
   const config = { ...base, profile: { ...base.profile, capabilities: [{ name: 'Existing product' }] } };
   const request = vi.fn(async (_path: string, init?: RequestInit) => ({
@@ -146,6 +209,175 @@ test('cards show removals until restored, filter to changes, and add rules in pl
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(screen.getAllByRole('article', { name: 'Hard rule' })[0].textContent).toContain('Rule one');
   expect(screen.getAllByRole('article', { name: 'Hard rule' })[0].textContent).toContain('Live');
+});
+
+test.each([
+  ['Problems', '+ Add problem', 'Slow delivery', 'New problem', 'Name'],
+  ['Urgency drivers', '+ Add urgency driver', 'Fixed deadline', 'New urgency driver', 'Type'],
+])('%s keeps a replacement new and the removed entry restorable', async (section, add, original, replacement, field) => {
+  const config = { ...base, profile: {
+    ...base.profile, problems: [{ id: 'slow_delivery', executive_objective: 'Ship faster' }],
+    urgency_drivers: [{ type: 'fixed_deadline', qualifies: 'Launch date', raises: [] }],
+  } };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => config })));
+  renderEditor();
+  fireEvent.click(await screen.findByRole('tab', { name: 'Rules & ICP' }));
+  const cards = within(screen.getByRole('region', { name: section }));
+  const originalCard = () => within(cards.getByRole('article', { name: original }));
+  fireEvent.click(originalCard().getByRole('button', { name: 'Remove' }));
+  fireEvent.click(cards.getByRole('button', { name: add }));
+  const newCard = within(cards.getByRole('article', { name: replacement }));
+  expect(newCard.getByText('New')).toBeTruthy();
+  const input = newCard.getByRole('textbox', { name: field });
+  expect(input).toHaveProperty('readOnly', false);
+  expect(originalCard().getByRole('button', { name: 'Restore' })).toHaveProperty('disabled', true);
+  fireEvent.change(input, { target: { value: 'Replacement entry' } });
+  fireEvent.click(cards.getByRole('button', { name: 'Done' }));
+  expect(within(cards.getByRole('article', { name: 'Replacement entry' })).getByText('New')).toBeTruthy();
+  fireEvent.click(originalCard().getByRole('button', { name: 'Restore' }));
+  expect(originalCard().getByText('Live')).toBeTruthy();
+});
+
+test('profile entries and references are readable without changing the IDs sent for review', async () => {
+  const config = { ...base, profile: {
+    ...base.profile,
+    problems: [
+      { id: 'slow_product_delivery', executive_objective: 'Ship faster', owners: ['CTO'], observable: ['Platform rebuild'] },
+      { id: 'governance_risk', executive_objective: 'Meet obligations' },
+    ],
+    urgency_drivers: [{ type: 'fixed_deadline', qualifies: 'Launch date', raises: ['slow_product_delivery'] }],
+    executive_outcomes: ['risk', 'revenue_growth'],
+    icp: { segments: [{ band: 'Enterprise', score_on: 'Complexity' }, { band: 'SMB', score_on: 'Product maturity' }] },
+  } };
+  const request = vi.fn(async (_path: string, init?: RequestInit) => ({
+    ok: !init?.method, json: async () => init?.method ? { error: 'Mock response' } : config,
+  }));
+  vi.stubGlobal('fetch', request);
+  renderEditor();
+  fireEvent.click(await screen.findByRole('tab', { name: 'Rules & ICP' }));
+  const problems = within(screen.getByRole('region', { name: 'Problems' }));
+  expect(problems.getAllByRole('article')).toHaveLength(2);
+  const slow = within(problems.getByRole('article', { name: 'Slow product delivery' }));
+  for (const text of ['Executive objective', 'Ship faster', 'Owners', 'CTO', 'What we look for', 'Platform rebuild']) {
+    expect(slow.getByText(text)).toBeTruthy();
+  }
+  expect(slow.queryByText('slow_product_delivery')).toBeNull();
+  fireEvent.click(slow.getByRole('button', { name: 'Edit' }));
+  const problemId = slow.getByRole('textbox', { name: 'ID' });
+  expect(problemId).toHaveProperty('value', 'Slow product delivery');
+  expect(problemId).toHaveProperty('readOnly', true);
+  fireEvent.click(slow.getByRole('button', { name: 'Done' }));
+  const outcomes = within(screen.getByRole('article', { name: 'Executive outcomes' }));
+  expect(outcomes.getAllByRole('listitem').map(item => item.textContent)).toEqual(['Risk', 'Revenue growth']);
+  const icp = within(screen.getByRole('article', { name: 'ICP signals' }));
+  expect(icp.getAllByRole('listitem').map(item => item.textContent)).toEqual(['EnterpriseScore onComplexity', 'SMBScore onProduct maturity']);
+
+  fireEvent.click(problems.getByRole('button', { name: '+ Add problem' }));
+  expect(problems.getByRole('article', { name: 'New problem' })).toBeTruthy();
+  fireEvent.click(problems.getByRole('button', { name: 'Cancel' }));
+  fireEvent.click(within(problems.getByRole('article', { name: 'Governance risk' })).getByRole('button', { name: 'Remove' }));
+  fireEvent.click(within(problems.getByRole('article', { name: 'Governance risk' })).getByRole('button', { name: 'Restore' }));
+
+  const driver = within(screen.getByRole('article', { name: 'Fixed deadline' }));
+  expect(driver.getByText('Qualifies when')).toBeTruthy();
+  expect(driver.getByText('Slow product delivery')).toBeTruthy();
+  fireEvent.click(driver.getByRole('button', { name: 'Edit' }));
+  expect(driver.getByRole('textbox', { name: 'Type' })).toHaveProperty('value', 'Fixed deadline');
+  expect(driver.getByRole('textbox', { name: 'Type' })).toHaveProperty('readOnly', true);
+  expect(driver.getByRole('button', { name: 'Slow product delivery' }).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(driver.getByRole('button', { name: 'Governance risk' }));
+  fireEvent.change(driver.getByRole('textbox', { name: 'Qualifies when' }), { target: { value: 'Confirmed launch date' } });
+  fireEvent.click(driver.getByRole('button', { name: 'Done' }));
+  fireEvent.click(screen.getByRole('button', { name: '+ Add urgency driver' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Type' }), { target: { value: 'Customer Launch' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
+  await screen.findByRole('alert');
+  const put = request.mock.calls.find(([, init]) => init?.method === 'PUT');
+  expect(JSON.parse(String(put?.[1]?.body)).profile).toEqual({
+    ...config.profile, urgency_drivers: [
+      { type: 'fixed_deadline', qualifies: 'Confirmed launch date', raises: ['slow_product_delivery', 'governance_risk'] },
+      { type: 'customer_launch', qualifies: '', raises: [] },
+    ],
+  });
+});
+
+test('adding a problem link to a text-only urgency driver retains its description in the proposal', async () => {
+  const description = 'A dated platform migration';
+  const config = { ...base, profile: { ...base.profile,
+    problems: [{ id: 'slow_delivery', executive_objective: 'Ship faster' }],
+    urgency_drivers: [description],
+  } };
+  const request = vi.fn(async (_path: string, init?: RequestInit) => ({
+    ok: !init?.method, json: async () => init?.method ? { error: 'Mock response' } : config,
+  }));
+  vi.stubGlobal('fetch', request);
+  renderEditor();
+  fireEvent.click(await screen.findByRole('tab', { name: 'Rules & ICP' }));
+  const drivers = within(screen.getByRole('region', { name: 'Urgency drivers' }));
+  const driver = within(drivers.getByRole('article'));
+  fireEvent.click(driver.getByRole('button', { name: 'Edit' }));
+  expect(driver.getByRole('textbox', { name: 'Qualifies when' })).toHaveProperty('value', description);
+  fireEvent.click(driver.getByRole('button', { name: 'Slow delivery' }));
+  fireEvent.click(driver.getByRole('button', { name: 'Done' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
+  await screen.findByRole('alert');
+  const put = request.mock.calls.find(([, init]) => init?.method === 'PUT');
+  expect(JSON.parse(String(put?.[1]?.body)).profile.urgency_drivers).toEqual([
+    { qualifies: description, raises: ['slow_delivery'] },
+  ]);
+});
+
+test('editing a text-only driver after removing its predecessor retains Undo without a duplicate Restore', async () => {
+  const description = 'A dated platform migration';
+  const config = { ...base, profile: { ...base.profile,
+    problems: [{ id: 'slow_delivery', executive_objective: 'Ship faster' }],
+    urgency_drivers: ['A new regulation', 'A funding round', description,
+      { type: 'fixed_deadline', qualifies: 'A launch date', raises: [] }],
+  } };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => config })));
+  renderEditor();
+  fireEvent.click(await screen.findByRole('tab', { name: 'Rules & ICP' }));
+  const drivers = within(screen.getByRole('region', { name: 'Urgency drivers' }));
+  const cardFor = (text: string) => within(drivers.getAllByRole('article').find(card => within(card).queryByText(text, { exact: true }))!);
+  fireEvent.click(cardFor('A new regulation').getByRole('button', { name: 'Remove' }));
+  fireEvent.click(cardFor(description).getByRole('button', { name: 'Edit' }));
+  fireEvent.click(cardFor('Qualifies when').getByRole('button', { name: 'Slow delivery' }));
+  fireEvent.click(drivers.getByRole('button', { name: 'Done' }));
+  expect(drivers.getAllByRole('button', { name: 'Restore' })).toHaveLength(1);
+  fireEvent.click(drivers.getByRole('button', { name: 'Undo edits' }));
+  expect(cardFor(description).getByText('Live')).toBeTruthy();
+  expect(cardFor('A funding round').getByText('Live')).toBeTruthy();
+  expect(cardFor('Fixed deadline').getByText('Live')).toBeTruthy();
+  fireEvent.click(drivers.getByRole('button', { name: 'Restore' }));
+  expect(drivers.getAllByText('Live')).toHaveLength(4);
+  expect(drivers.getAllByRole('article').map(card => card.textContent)).toEqual([
+    expect.stringContaining('A new regulation'), expect.stringContaining('A funding round'),
+    expect.stringContaining(description), expect.stringContaining('Fixed deadline'),
+  ]);
+});
+
+test('a reordered historical draft matches mixed urgency drivers regardless of position', async () => {
+  const first = 'A dated platform migration';
+  const second = 'A funding round';
+  const fixed = { type: 'fixed_deadline', qualifies: 'A launch date', raises: [] };
+  const profile = { ...base.profile, urgency_drivers: [first, second, fixed] };
+  const config = { ...base, profile };
+  const older = { ...base, revision: 0, profile: { ...profile, urgency_drivers: [fixed, second, first] } };
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => ({ ok: true, json: async () =>
+    path === '/api/research-config/versions' ? { versions: [older] }
+      : path === '/api/research-config/versions/0' ? older : config })));
+  renderEditor();
+  fireEvent.click(await screen.findByRole('tab', { name: 'Rules & ICP' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Version history' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Restore as draft' }));
+  const drivers = within(screen.getByRole('region', { name: 'Urgency drivers' }));
+  await within(drivers.getByRole('article', { name: 'Fixed deadline' })).findByText('Live');
+  await waitFor(() => expect(drivers.getAllByRole('article').map(card => card.textContent)).toEqual([
+    expect.stringContaining('Fixed deadline'), expect.stringContaining(second), expect.stringContaining(first),
+  ]));
+  expect(drivers.getAllByText('Live')).toHaveLength(3);
+  expect(drivers.queryByRole('button', { name: 'Restore' })).toBeNull();
 });
 
 test('line diff preserves repeated and unchanged lines in order', () => {
@@ -236,7 +468,7 @@ test('product editing reads as a value story: chips for buyers and problems, ID 
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => config })));
   renderEditor();
   fireEvent.click(within(await screen.findByRole('article', { name: 'Alpha' })).getByRole('button', { name: 'Edit' }));
-  expect(screen.getByText('ID: a')).toBeTruthy();
+  expect(screen.getByRole('textbox', { name: 'ID' })).toHaveProperty('value', 'A');
   fireEvent.click(screen.getByRole('button', { name: 'Remove CDO' }));
   fireEvent.change(screen.getByRole('textbox', { name: 'Add a buyer' }), { target: { value: 'VP Design' } });
   fireEvent.keyDown(screen.getByRole('textbox', { name: 'Add a buyer' }), { key: 'Enter' });
@@ -256,7 +488,7 @@ test('product editing reads as a value story: chips for buyers and problems, ID 
   expect(edits).not.toContain('+ Head of\n');
   fireEvent.click(screen.getByRole('button', { name: '+ Add product' }));
   fireEvent.change(screen.getByRole('textbox', { name: 'Product name' }), { target: { value: 'Dev Mode + Code' } });
-  expect(screen.getByText('ID set from the name: dev_mode_code')).toBeTruthy();
+  expect(screen.getByRole('textbox', { name: 'ID' })).toHaveProperty('value', 'Dev mode code');
 });
 
 test('a product ID flagged by validation stays editable while it is retyped', async () => {

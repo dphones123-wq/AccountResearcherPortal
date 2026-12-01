@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useBlocker } from 'react-router-dom';
 import usePageTitle from '../hooks/usePageTitle';
 import {
@@ -7,7 +7,7 @@ import {
   type ChangeReview, type ResearchConfig, type ResearchIssue, type ResearchVersion, type ReviewAction, type ReviewGroup, type VendorProfile,
 } from './api';
 import GuidedReview from './GuidedReview';
-import ConfigCards, { type Focus } from './ConfigCards';
+import ConfigCards, { type EntryOrigins, type Focus } from './ConfigCards';
 import { cleanProfile, promptEdits, rebaseDraft, keepDraft } from './research-draft';
 import { ValidationIssues, mapping } from './profile-values';
 import './research-editor.css';
@@ -18,6 +18,7 @@ export default function ResearchEditor() {
   usePageTitle('Prompts & rules');
   const [base, setBase] = useState<ResearchConfig | null>(null);
   const [draft, setDraft] = useState<ResearchConfig | null>(null);
+  const origins = useRef<EntryOrigins>(new WeakMap());
   const [focus, setFocus] = useState<Focus | null>(null);
   const [versions, setVersions] = useState<ResearchVersion[] | null>(null);
   const [issues, setIssues] = useState<ResearchIssue[]>([]);
@@ -26,8 +27,13 @@ export default function ResearchEditor() {
   const [notice, setNotice] = useState('');
   const [review, setReview] = useState<ChangeReview | null>(null);
   const [reviewing, setReviewing] = useState(false);
+  const [reviewCheck, setReviewCheck] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [replaceReview, setReplaceReview] = useState(false);
   const [proposed, setProposed] = useState('');
-  useEffect(() => { getChangeReview().then(r => setReview(r.review ?? null)).catch(() => undefined); }, []);
+  useEffect(() => {
+    getChangeReview().then(r => { setReview(r.review ?? null); setReviewCheck('ready'); })
+      .catch(() => setReviewCheck('failed'));
+  }, []);
   useEffect(() => {
     let mounted = true;
     getResearchConfig().then(config => { if (mounted) { setBase(config); setDraft(config); } })
@@ -37,23 +43,22 @@ export default function ResearchEditor() {
   const edits = useMemo(() => base && draft ? promptEdits(base, draft) : {}, [base, draft]);
   const profileChanged = base?.profile !== draft?.profile && JSON.stringify(base?.profile) !== JSON.stringify(draft?.profile);
   const dirty = profileChanged || Object.keys(edits).length > 0;
-  // Edits already in the stored proposal are safe to leave; anything typed since is not.
   const snapshot = JSON.stringify([profileChanged && draft?.profile, edits]);
-  const unproposed = dirty && snapshot !== proposed;
-  // After proposing, any difference from the proposal (even restoring the live version) is a later edit.
+  // Returning to the active version is still an unsaved change if there is a different saved proposal.
   const later = proposed ? snapshot !== proposed : dirty;
   const [reviewInput, setReviewInput] = useState(false);
   // Set when Version history loads a version into the draft; that draft is kept as loaded at sign-off.
   const [restored, setRestored] = useState(false);
   // Counts drafts replaced wholesale (a loaded version), so an open card drops its stale Cancel snapshot.
   const [loaded, setLoaded] = useState(0);
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => (unproposed || reviewInput) && currentLocation.pathname !== nextLocation.pathname);
+  const unsaved = later || reviewInput;
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => unsaved && currentLocation.pathname !== nextLocation.pathname);
   useEffect(() => {
-    if (!dirty) return;
+    if (!unsaved) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  }, [unsaved]);
 
   function clearIssue() { setIssues([]); setError(''); setNotice(''); }
   const updateProfile = useCallback((profile: VendorProfile) => { setDraft(value => value && ({ ...value, profile })); clearIssue(); }, []);
@@ -114,7 +119,9 @@ export default function ResearchEditor() {
       <p className="re-proposal-note">Edits here are proposals: nothing changes until you review and sign them off.</p>
     </div>{draft && <div className="re-actions re-header-actions"><span className="re-badge">{draft.vendorName} · On this computer</span>
       {base && !reviewing && <><button type="button" onClick={() => void history()} disabled={busy}>Version history</button>
-        <button type="button" className="re-primary" onClick={() => void propose()} disabled={!dirty || busy || issues.length > 0}>{busy ? 'Working…' : 'Review changes'}</button></>}</div>}</header>
+        <button type="button" className="re-primary" onClick={() => review && !proposed ? setReplaceReview(true) : void propose()}
+          disabled={!dirty || busy || reviewCheck !== 'ready' || issues.length > 0}>{busy ? 'Working…' : 'Review changes'}</button></>}</div>}</header>
+    {reviewCheck === 'failed' && <p role="alert">Could not check for a saved proposal. Reload the editor before proposing changes.</p>}
     {!draft && <p role={error ? 'alert' : 'status'}>{error || 'Loading research configuration…'}</p>}
     {review && !reviewing && <div className="gr-banner" role="status"><span>{review.summary.total} proposed change{review.summary.total === 1 ? '' : 's'} waiting for review{review.stale ? ' (the saved version changed since; discard and propose again)' : ''}.</span>
       <div className="re-actions"><button type="button" className="re-primary" onClick={() => setReviewing(true)}>Open review</button><button type="button" disabled={busy} onClick={() => void discard()}>Discard</button></div></div>}
@@ -136,9 +143,19 @@ export default function ResearchEditor() {
           {issue.id === 'profile' ? issue.message : `${draft.prompts.find(prompt => prompt.id === issue.id)?.name ?? issue.id}: ${issue.message}`}</button>}</li>)}</ul>}</div>}
       {!draft.profile && <p className="re-note">No vendor profile is configured for this brain.</p>}
       <ValidationIssues.Provider value={issues}>
-        <ConfigCards base={base} draft={draft} setProfile={updateProfile} setPrompt={updatePrompt} issues={issues} focus={focus} disabled={busy} loaded={loaded} />
+        <ConfigCards base={base} draft={draft} setProfile={updateProfile} setPrompt={updatePrompt} issues={issues} focus={focus} disabled={busy} loaded={loaded} origins={origins.current} />
       </ValidationIssues.Provider>
     </>}
+    {replaceReview && <dialog ref={node => { if (node && !node.open) node.showModal(); }}
+      onCancel={event => { event.preventDefault(); setReplaceReview(false); }} className="re-history"
+      aria-labelledby="research-replace-title" aria-describedby="research-replace-description">
+      <h2 id="research-replace-title">Replace the saved proposal?</h2>
+      <p id="research-replace-description">This draft started from the active configuration, not the saved proposal. Replacing it will remove any earlier proposed changes and review notes that are not in this draft.</p>
+      <div className="re-actions">
+        <button type="button" autoFocus onClick={() => setReplaceReview(false)}>Keep editing</button>
+        <button type="button" className="re-danger" onClick={() => { setReplaceReview(false); void propose(); }}>Replace proposal</button>
+      </div>
+    </dialog>}
     {versions && <dialog ref={node => { if (node && !node.open) node.showModal(); }} onClose={() => setVersions(null)} className="re-history" aria-labelledby="research-history-title">
       <div className="re-row"><h2 id="research-history-title">Version history</h2><button type="button" onClick={() => setVersions(null)}>Close</button></div>
       <p>Restore a version as a draft, then review and sign it off as a new version.{dirty && ' Restoring will replace your unsaved changes.'}</p>

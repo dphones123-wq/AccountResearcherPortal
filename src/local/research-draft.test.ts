@@ -83,6 +83,14 @@ describe('rebaseDraft', () => {
     const next = rebaseDraft(old, proposed, config(1, 'a', { icp: 'old' }), config(2, 'p', { icp: 'new' }));
     expect([next.prompts[0].text, next.profile]).toEqual(['a', { icp: 'old' }]);
   });
+  it('keeps distinct edits to steps in the same product value ladder', () => {
+    const profile = (feature: string, team_change: string) => ({ capabilities: [{ id: 'design', value_ladder: { feature, team_change } }] });
+    const old = config(1, 'a', profile('Old feature', 'Old team change'));
+    const proposed = JSON.stringify([profile('Proposed feature', 'Old team change'), {}]);
+    const draft = config(1, 'a', profile('Proposed feature', 'Draft team change'));
+    const activated = config(2, 'a', profile('Reviewed feature', 'Old team change'));
+    expect(rebaseDraft(old, proposed, draft, activated).profile).toEqual(profile('Reviewed feature', 'Draft team change'));
+  });
   it('undoing an edit by hand keeps reviewer corrections to fields the editor never touched', () => {
     const old = config(1, 'a', { capabilities: [{ id: 'd', name: 'Design', not_when: 'x' }] });
     const proposed = JSON.stringify([{ capabilities: [{ id: 'd', name: 'Design Pro', not_when: 'x' }] }, {}]);

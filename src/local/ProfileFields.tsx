@@ -33,7 +33,7 @@ export function Field({ name, path = name, value, change, choices }: { name: str
   if (value !== null && typeof value === 'object') return field(<Panel heading={title(name)}><Fields path={path} item={value} change={change} /></Panel>);
   if (typeof value === 'boolean') return field(<label><input {...invalid} type="checkbox" checked={value} onChange={event => change(event.target.checked)} />{title(name)}</label>);
   if (typeof value === 'number') return field(<label>{title(name)}<input {...invalid} type="number" value={value} onChange={event => change(event.target.valueAsNumber || 0)} /></label>);
-  if (['not_when', 'feature', 'team_change', 'operational_outcome', 'executive_objective', 'quote', 'idea', 'why_connected_beats_separate', 'one_liner', 'sells_to', 'calibration'].includes(name)) {
+  if (['not_when', 'feature', 'team_change', 'operational_outcome', 'executive_objective', 'qualifies', 'quote', 'idea', 'why_connected_beats_separate', 'one_liner', 'sells_to', 'calibration'].includes(name)) {
     return field(<label>{title(name)}<textarea {...invalid} rows={2} value={String(value ?? '')} onChange={event => change(event.target.value)} /></label>);
   }
   return field(<label>{title(name)}<input {...invalid} value={String(value ?? '')} onChange={event => change(event.target.value)} /></label>);
