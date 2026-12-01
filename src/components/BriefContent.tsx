@@ -1011,15 +1011,17 @@ function CitationTooltip({ tooltip }: {
   const popoverHeight = 200; // approximate
   const posAbove = tooltip.y - popoverHeight - 8;
   const useAbove = posAbove > 10;
+  const width = Math.min(320, window.innerWidth - 32);
 
   return (
     <div
       ref={ref}
       style={{
         position: 'fixed',
-        left: Math.min(tooltip.x, window.innerWidth - 340),
+        left: Math.max(16, Math.min(tooltip.x, window.innerWidth - width - 16)),
         top: useAbove ? posAbove : tooltip.y + 8,
-        maxWidth: 320,
+        width,
+        overflowWrap: 'anywhere',
         background: 'var(--brief-card)',
         border: `1px solid ${COLORS.border}`,
         borderRadius: 6,
