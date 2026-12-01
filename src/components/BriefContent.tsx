@@ -476,6 +476,12 @@ const isNoisySource = (url: string, title?: string) => {
 /*  Shared components: Section, ItemChevron, Trunc, DataRow            */
 /* ------------------------------------------------------------------ */
 
+function activateDisclosure(event: React.KeyboardEvent<HTMLElement>, toggle: () => void) {
+  if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
+  event.preventDefault();
+  toggle();
+}
+
 export function Section({
   title, accent, badge, count, defaultOpen = false, children, feedbackNode, market,
 }: {
@@ -492,10 +498,13 @@ export function Section({
   const L = getLabels(market);
   return (
     <div style={{ marginBottom: 8 }}>
-      <div
+      <button
+        type="button"
+        aria-expanded={open}
         onClick={() => setOpen(o => !o)}
         style={{
           display: 'flex', alignItems: 'center', gap: 12,
+          width: '100%', textAlign: 'left',
           padding: '12px 0', cursor: 'pointer', userSelect: 'none',
           background: 'transparent',
           borderRadius: 0,
@@ -526,7 +535,7 @@ export function Section({
           transform: open ? 'rotate(180deg)' : 'none',
           transition: 'transform 0.18s', flexShrink: 0,
         }} />
-      </div>
+      </button>
       {open && (
         <div style={{ padding: '12px 18px 16px', background: 'transparent' }}>
           {children}
@@ -1629,7 +1638,13 @@ function ExpandableObjective({ objective, index, sources, onCitationClick }: { o
       padding: '10px 0',
       borderBottom: `1px solid ${COLORS.borderLight}`,
     }}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+      <div
+        role={detail ? 'button' : undefined}
+        tabIndex={detail ? 0 : undefined}
+        aria-expanded={detail ? open : undefined}
+        onKeyDown={event => detail && activateDisclosure(event, () => setOpen(o => !o))}
+        style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}
+      >
         {detail && <ItemChevron open={open} onClick={() => setOpen(o => !o)} />}
         <div style={{ flex: 1, cursor: detail ? 'pointer' : 'default' }} onClick={() => detail && setOpen(o => !o)}>
           <CitedProse text={title} sources={sources} style={{ fontSize: 17, fontWeight: 500, lineHeight: 1.5 }} onCitationClick={onCitationClick} />
@@ -2014,6 +2029,10 @@ function DeepDiveSubsection({ heading, body, defaultOpen = false }: { heading: s
   return (
     <div style={{ marginBottom: 4 }}>
       <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        onKeyDown={event => activateDisclosure(event, () => setOpen(o => !o))}
         onClick={() => setOpen(o => !o)}
         style={{
           display: 'flex', alignItems: 'center', gap: 8,
@@ -2756,6 +2775,10 @@ function ContactCard({ contact, market }: { contact: any; market?: string | null
     }}>
       {/* Header — always visible, clickable to expand */}
       <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        onKeyDown={event => activateDisclosure(event, () => setOpen(o => !o))}
         onClick={() => setOpen(o => !o)}
         style={{
           padding: '12px 16px',
