@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import LocalApp from './LocalApp';
 import ResearchEditor from './ResearchEditor';
-import { Diff } from './GuidedReview';
+import GuidedReview, { Diff } from './GuidedReview';
 import type { ChangeReview, ResearchConfig, ReviewItem } from './api';
 import { diffLines } from './research-draft';
 
@@ -66,6 +66,7 @@ test('prompt edits become a reviewed proposal that activates only after sign-off
   fireEvent.change(screen.getByRole('textbox', { name: 'Comment' }), { target: { value: 'Checked with the team' } });
   fireEvent.click(screen.getByRole('button', { name: 'Add comment' }));
   await screen.findByText('Checked with the team');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Sign off and activate…' })).toHaveProperty('disabled', false));
   fireEvent.click(screen.getByRole('button', { name: 'Sign off and activate…' }));
   const dialog = await screen.findByRole('dialog', { name: 'Sign off and activate' }, { timeout: 3000 });
   expect(dialog.textContent).toContain('1 item still pending');
@@ -74,6 +75,7 @@ test('prompt edits become a reviewed proposal that activates only after sign-off
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
   await screen.findByText('Approved');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Sign off and activate…' })).toHaveProperty('disabled', false));
   fireEvent.click(screen.getByRole('button', { name: 'Sign off and activate…' }));
   const ready = await screen.findByRole('dialog', { name: 'Sign off and activate' }, { timeout: 3000 });
   fireEvent.change(within(ready).getByRole('textbox', { name: 'Your name' }), { target: { value: 'Dana' } });
@@ -273,4 +275,54 @@ test('a product ID flagged by validation stays editable while it is retyped', as
   fireEvent.change(id, { target: { value: 'a' + '2' } });
   fireEvent.change(screen.getByRole('textbox', { name: 'ID' }), { target: { value: 'a2x' } });
   expect(screen.getByRole('textbox', { name: 'ID' })).toHaveProperty('value', 'a2x');
+});
+
+test('undoing an edit to the rule after a deleted one restores that rule, not the deleted one', async () => {
+  const config = { ...base, profile: { ...base.profile, hard_rules: ['Never quote prices', 'Cite a source for every metric', 'Name the customer'] } };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => config })));
+  renderEditor();
+  fireEvent.click(await screen.findByRole('tab', { name: 'Rules & ICP' }));
+  fireEvent.click(within(screen.getAllByRole('article', { name: 'Hard rule' })[0]).getByRole('button', { name: 'Remove' }));
+  const cite = screen.getAllByRole('article', { name: 'Hard rule' }).find(rule => rule.textContent?.includes('Cite a source'))!;
+  fireEvent.click(within(cite).getByRole('button', { name: 'Edit' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Rule' }), { target: { value: 'Cite a public source for every metric' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  const edited = screen.getAllByRole('article', { name: 'Hard rule' }).find(rule => rule.textContent?.includes('public source'))!;
+  expect(edited.textContent).toContain('Edited');
+  fireEvent.click(within(edited).getByRole('button', { name: 'Undo edits' }));
+  const rules = screen.getAllByRole('article', { name: 'Hard rule' });
+  expect(rules.find(rule => rule.textContent?.includes('Cite a source'))?.textContent).toContain('Live');
+  expect(rules.find(rule => rule.textContent?.includes('Never quote prices'))?.textContent).toContain('Will be removed');
+});
+
+test('loading a version while a card is open closes it, so Cancel cannot overwrite the loaded version', async () => {
+  if (!HTMLDialogElement.prototype.showModal) HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  const live = { ...base, revision: 2, profile: { ...base.profile, capabilities: [{ id: 'a', name: 'Alpha' }] } };
+  const older = { ...live, revision: 1, profile: { ...live.profile, capabilities: [{ id: 'a', name: 'Alpha v1' }] } };
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => ({ ok: true, json: async () =>
+    path === '/api/research-config/versions' ? { versions: [{ revision: 2, savedAt: null }, { revision: 1, savedAt: null }] }
+      : path === '/api/research-config/versions/1' ? older : live })));
+  renderEditor();
+  fireEvent.click(within(await screen.findByRole('article', { name: 'Alpha' })).getByRole('button', { name: 'Edit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Version history' }));
+  fireEvent.click((await screen.findAllByRole('button', { name: 'Restore as draft' }))[1]);
+  const loaded = await screen.findByRole('article', { name: 'Alpha v1' });
+  expect(screen.queryByRole('textbox', { name: 'Product name' })).toBeNull();
+  expect(within(loaded).queryByRole('button', { name: 'Cancel' })).toBeNull();
+  expect(within(loaded).getByRole('button', { name: 'Edit' })).toHaveProperty('disabled', false);
+});
+
+test('a review edit to one rule keeps a multi-line rule in one piece', async () => {
+  const act = vi.fn(async () => true);
+  const rules = ['Never quote prices.\nPoint to the pricing page instead.', 'Cite a source'];
+  const view: ChangeReview = { ...reviewOf('x'), items: [{ id: 'section:hard_rules', group: 'rules', title: 'Hard rules', value: rules, current: rules, before: rules.slice(1),
+    hash: 'h', flags: [], chips: [], removable: true, kind: 'change', review: { status: 'pending', comments: [] } }] };
+  render(<GuidedReview view={view} busy={false} act={act} approveAll={async () => true} signOff={async () => true}
+    signOffLabel="Sign off" confirmLabel="I reviewed it" signOffNote="" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Entry 2' }), { target: { value: 'Cite a public source' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add entry' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Entry 3' }), { target: { value: 'Name the customer' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save & approve' }));
+  expect(act).toHaveBeenCalledWith({ id: 'section:hard_rules', action: 'edit_approve', value: [rules[0], 'Cite a public source', 'Name the customer'] });
 });

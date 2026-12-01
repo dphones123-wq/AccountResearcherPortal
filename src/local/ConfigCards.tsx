@@ -79,7 +79,26 @@ function buildCards(base: ResearchConfig, draft: ResearchConfig, setProfile: (pr
     const match = rules.map(() => -1);
     const used = new Set<number>();
     rules.forEach((rule, i) => { const li = liveRules.findIndex((old, j) => !used.has(j) && old === rule); if (li >= 0) { used.add(li); match[i] = li; } });
-    rules.forEach((_, i) => { if (match[i] < 0 && i < liveRules.length && !used.has(i)) { used.add(i); match[i] = i; } });
+    // An edited rule pairs with an unmatched live rule between the same matched neighbours: in order when the
+    // counts agree, else by shared words. Pairing by index would tie it to a deleted neighbour, so Undo restored that.
+    const terms = (text: string) => new Set(text.toLowerCase().match(/[a-z0-9]+/g) ?? []);
+    let from = 0, gap: number[] = [];
+    const pair = (to: number) => {
+      const lives = liveRules.map((_, j) => j).filter(j => j >= from && j < to && !used.has(j));
+      if (gap.length === lives.length) gap.forEach((i, k) => { match[i] = lives[k]; used.add(lives[k]); });
+      else for (const i of gap) {
+        const own = terms(rules[i]);
+        let best = -1, score = 0;
+        for (const j of lives) {
+          const shared = used.has(j) ? 0 : [...terms(liveRules[j])].filter(word => own.has(word)).length;
+          if (shared > score) { best = j; score = shared; }
+        }
+        if (best >= 0) { match[i] = best; used.add(best); }
+      }
+      gap = [];
+    };
+    rules.forEach((_, i) => { if (match[i] < 0) gap.push(i); else { pair(match[i]); from = Math.max(from, match[i] + 1); } });
+    pair(liveRules.length);
     rules.forEach((rule, i) => {
       const before = match[i] >= 0 ? liveRules[match[i]] : undefined;
       cards.push({ key: `hard_rules#${i}`, group: 'rules', title: 'Hard rule', subtitle: rule, chips: [], state: stateOf(before, rule), value: rule, live: before, path: `hard_rules.${i}`, form: 'text',
@@ -267,9 +286,9 @@ function Card({ card, profile, open, start, done, cancel, issues, disabled }: {
 
 export interface Focus { issue: ResearchIssue; seq: number }
 
-export default function ConfigCards({ base, draft, setProfile, setPrompt, issues, focus, disabled }: {
+export default function ConfigCards({ base, draft, setProfile, setPrompt, issues, focus, disabled, loaded }: {
   base: ResearchConfig; draft: ResearchConfig; setProfile: (profile: VendorProfile) => void; setPrompt: (id: string, text: string) => void;
-  issues: ResearchIssue[]; focus: Focus | null; disabled: boolean;
+  issues: ResearchIssue[]; focus: Focus | null; disabled: boolean; loaded: number;
 }) {
   const { cards, adds } = useMemo(() => buildCards(base, draft, setProfile, setPrompt), [base, draft, setProfile, setPrompt]);
   const groups = (Object.keys(groupLabels) as ReviewGroup[]).filter(group => cards.some(card => card.group === group) || adds[group]);
@@ -278,10 +297,12 @@ export default function ConfigCards({ base, draft, setProfile, setPrompt, issues
   const [changedOnly, setChangedOnly] = useState(false);
   // The draft as it was when editing began: Cancel puts it back, so it also undoes an Add. While a card is
   // open the other cards are locked, because removing or restoring one would shift the open card's index.
-  const [editing, setEditing] = useState<{ key: string; profile: VendorProfile | null; prompts: Map<string, string> } | null>(null);
+  // A version loaded into the draft (`loaded` changes) closes the open card: its snapshot is of the replaced draft.
+  const [opened, setEditing] = useState<{ key: string; loaded: number; profile: VendorProfile | null; prompts: Map<string, string> } | null>(null);
+  const editing = opened?.loaded === loaded ? opened : null;
   const open = editing?.key ?? null;
   const snapshot = () => ({ profile: structuredClone(draft.profile), prompts: new Map(draft.prompts.map(prompt => [prompt.id, prompt.text])) });
-  const setOpen = (key: string | null, saved = snapshot()) => setEditing(key ? { key, ...saved } : null);
+  const setOpen = (key: string | null, saved = snapshot()) => setEditing(key ? { key, loaded, ...saved } : null);
   const cancel = (card: EditCard) => {
     if (editing && card.promptId) setPrompt(card.promptId, editing.prompts.get(card.promptId) ?? '');
     else if (editing?.profile) setProfile(editing.profile);

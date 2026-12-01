@@ -45,6 +45,8 @@ export default function ResearchEditor() {
   const [reviewInput, setReviewInput] = useState(false);
   // Set when Version history loads a version into the draft; that draft is kept as loaded at sign-off.
   const [restored, setRestored] = useState(false);
+  // Counts drafts replaced wholesale (a loaded version), so an open card drops its stale Cancel snapshot.
+  const [loaded, setLoaded] = useState(0);
   const blocker = useBlocker(({ currentLocation, nextLocation }) => (unproposed || reviewInput) && currentLocation.pathname !== nextLocation.pathname);
   useEffect(() => {
     if (!dirty) return;
@@ -100,7 +102,7 @@ export default function ResearchEditor() {
   }
   async function restore(revision: number) {
     setBusy(true); clearIssue();
-    try { const next = await getResearchVersion(revision); setDraft(next); setRestored(true); setVersions(null); setNotice('Version loaded into the draft. Review the changes to make it active.'); }
+    try { const next = await getResearchVersion(revision); setDraft(next); setLoaded(n => n + 1); setRestored(true); setVersions(null); setNotice('Version loaded into the draft. Review the changes to make it active.'); }
     catch (err) { setError(messageOf(err)); setVersions(null); }
     finally { setBusy(false); }
   }
@@ -134,7 +136,7 @@ export default function ResearchEditor() {
           {issue.id === 'profile' ? issue.message : `${draft.prompts.find(prompt => prompt.id === issue.id)?.name ?? issue.id}: ${issue.message}`}</button>}</li>)}</ul>}</div>}
       {!draft.profile && <p className="re-note">No vendor profile is configured for this brain.</p>}
       <ValidationIssues.Provider value={issues}>
-        <ConfigCards base={base} draft={draft} setProfile={updateProfile} setPrompt={updatePrompt} issues={issues} focus={focus} disabled={busy} />
+        <ConfigCards base={base} draft={draft} setProfile={updateProfile} setPrompt={updatePrompt} issues={issues} focus={focus} disabled={busy} loaded={loaded} />
       </ValidationIssues.Provider>
     </>}
     {versions && <dialog ref={node => { if (node && !node.open) node.showModal(); }} onClose={() => setVersions(null)} className="re-history" aria-labelledby="research-history-title">
