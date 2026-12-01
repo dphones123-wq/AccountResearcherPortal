@@ -250,3 +250,21 @@ test('product editing reads as a value story: chips for buyers and problems, ID 
   fireEvent.change(screen.getByRole('textbox', { name: 'Product name' }), { target: { value: 'Dev Mode + Code' } });
   expect(screen.getByText('ID set from the name: dev_mode_code')).toBeTruthy();
 });
+
+test('a product ID flagged by validation stays editable while it is retyped', async () => {
+  const config = { ...base, profile: { ...base.profile, capabilities: [{ id: 'a', name: 'Alpha' }] } };
+  const request = vi.fn(async (_path: string, init?: RequestInit) => ({
+    ok: !init?.method,
+    json: async () => init?.method ? { error: 'Fix validation issues before saving.', issues: [{ id: 'profile', path: 'capabilities.0.id', message: 'Duplicate product ID.' }] } : config,
+  }));
+  vi.stubGlobal('fetch', request);
+  renderEditor();
+  fireEvent.click(within(await screen.findByRole('article', { name: 'Alpha' })).getByRole('button', { name: 'Edit' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Product name' }), { target: { value: 'Alpha 2' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
+  const id = await screen.findByRole('textbox', { name: 'ID' });
+  fireEvent.change(id, { target: { value: 'a' + '2' } });
+  fireEvent.change(screen.getByRole('textbox', { name: 'ID' }), { target: { value: 'a2x' } });
+  expect(screen.getByRole('textbox', { name: 'ID' })).toHaveProperty('value', 'a2x');
+});

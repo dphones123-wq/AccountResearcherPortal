@@ -166,6 +166,9 @@ function ProductForm({ card, value, profile, change }: { card: EditCard; value: 
   useEffect(() => { if (later) setMore(true); }, [later]);
   const nameMessages = useMessages(`${path}.name`);
   const idMessages = useMessages(`${path}.id`);
+  // Once validation flags the ID, keep its input until the card closes: the first keystroke clears the issue.
+  const [fixId, setFixId] = useState(idMessages.length > 0);
+  useEffect(() => { if (idMessages.length) setFixId(true); }, [idMessages.length]);
   const derived = card.state === 'added';
   const rename = (name: string) => change({ ...value, name, ...derived && (!str(value.id) || str(value.id) === slug(str(value.name))) ? { id: slug(name) } : {} });
   const problems = array(profile.problems).map(row => str(mapping(row).id)).filter(Boolean).map(id => [id, words(id)] as [string, string]);
@@ -173,7 +176,7 @@ function ProductForm({ card, value, profile, change }: { card: EditCard; value: 
   return <div className="cc-product">
     <label className="cc-name">Product name<input value={str(value.name)} onChange={event => rename(event.target.value)} {...nameMessages.length ? { 'aria-invalid': true } : {}} /></label>
     <Problems id={`${path}-name`} messages={nameMessages} />
-    {idMessages.length
+    {fixId
       ? <Field name="id" path={`${path}.id`} value={str(value.id)} change={id => change({ ...value, id })} />
       : <p className="cc-id">{derived ? `ID set from the name${str(value.id) ? `: ${str(value.id)}` : ''}` : `ID: ${str(value.id)}`}</p>}
     <ChipList label="Who buys it" add="Add a buyer" path={`${path}.buyers`} values={lines(value.buyers)} change={buyers => change({ ...value, buyers })} />
