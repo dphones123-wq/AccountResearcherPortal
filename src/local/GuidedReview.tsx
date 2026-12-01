@@ -17,7 +17,8 @@ const isLines = (value: ProfileValue | undefined) => Array.isArray(value) && val
 const fieldKey = (item: ReviewItem) => item.id.startsWith('section:') ? item.id.slice(8) : item.id;
 const savedReviewer = () => { try { return localStorage.getItem(REVIEWER_KEY) ?? ''; } catch { return ''; } };
 
-const plain = (value: ProfileValue | undefined) => isLines(value) ? (value as string[]).join('\n') : textOf(value);
+// A newline inside a list entry shows as ↵, so merging or splitting entries is a visible change.
+const plain = (value: ProfileValue | undefined) => isLines(value) ? (value as string[]).map(line => line.replace(/\n/g, ' ↵ ')).join('\n') : textOf(value);
 const fieldsOf = (value: ProfileValue | undefined, prefix = ''): [string, string][] => isRecord(value)
   ? Object.entries(value).flatMap(([key, item]) => fieldsOf(item, prefix ? `${prefix} › ${title(key)}` : title(key)))
   : [[prefix, plain(value)]];
