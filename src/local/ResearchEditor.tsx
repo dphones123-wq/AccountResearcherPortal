@@ -7,7 +7,7 @@ import {
   type ChangeReview, type ResearchConfig, type ResearchIssue, type ResearchVersion, type ReviewAction, type ReviewGroup, type VendorProfile,
 } from './api';
 import GuidedReview from './GuidedReview';
-import { cleanProfile, diffLines, promptEdits, rebaseDraft } from './research-draft';
+import { cleanProfile, diffLines, promptEdits, rebaseDraft, keepDraft } from './research-draft';
 import { Field, Fields, Panel } from './ProfileFields';
 import { ValidationIssues, array, mapping, rowTitle } from './profile-values';
 import './research-editor.css';
@@ -150,6 +150,8 @@ export default function ResearchEditor() {
   // After proposing, any difference from the proposal (even restoring the live version) is a later edit.
   const later = proposed ? snapshot !== proposed : dirty;
   const [reviewInput, setReviewInput] = useState(false);
+  // Set when Version history loads a version into the draft; that draft is kept as loaded at sign-off.
+  const [restored, setRestored] = useState(false);
   const blocker = useBlocker(({ currentLocation, nextLocation }) => (unproposed || reviewInput) && currentLocation.pathname !== nextLocation.pathname);
   useEffect(() => {
     if (!dirty) return;
@@ -176,7 +178,7 @@ export default function ResearchEditor() {
     try {
       const next = await proposeChanges({ revision: base.revision,
         ...(profileChanged && draft.profile ? { profile: mapping(cleanProfile(draft.profile)) } : {}), prompts: edits });
-      setReview(next.review); setReviewing(true); setProposed(JSON.stringify([profileChanged && draft.profile, edits]));
+      setReview(next.review); setReviewing(true); setRestored(false); setProposed(JSON.stringify([profileChanged && draft.profile, edits]));
     } catch (err) {
       if (err instanceof LocalApiError) {
         setIssues(err.issues);
@@ -196,8 +198,9 @@ export default function ResearchEditor() {
   const approveAll = (group?: ReviewGroup) => reviewStep(() => approveAllChanges(group), r => setReview(r.review));
   const signOff = (by: string, confirm: boolean) => reviewStep(() => signOffChanges({ by, confirm }), ({ config }) => {
     setBase(config); setReview(null); setReviewing(false); setProposed('');
-    setDraft(later && base && draft ? rebaseDraft(base, proposed, draft, config) : config);
-    setNotice(`Signed off by ${by}. Version ${config.revision} is now active on this computer.${later ? ' Edits you made after proposing are still in your draft; review them to activate them.' : ''}`);
+    setDraft(restored && draft ? keepDraft(draft, config) : later && base && draft ? rebaseDraft(base, proposed, draft, config) : config);
+    setRestored(false);
+    setNotice(`Signed off by ${by}. Version ${config.revision} is now active on this computer.${later || restored ? ' Edits you made after proposing are still in your draft; review them to activate them.' : ''}`);
   });
   const discard = () => reviewStep(() => discardChanges(), () => { setReview(null); setReviewing(false); setProposed(''); setNotice('Proposed changes discarded. Your draft edits are still here.'); });
   async function history() {
@@ -208,7 +211,7 @@ export default function ResearchEditor() {
   }
   async function restore(revision: number) {
     setBusy(true); clearIssue();
-    try { const next = await getResearchVersion(revision); setDraft(next); setVersions(null); setNotice('Version loaded into the draft. Review the changes to make it active.'); }
+    try { const next = await getResearchVersion(revision); setDraft(next); setRestored(true); setVersions(null); setNotice('Version loaded into the draft. Review the changes to make it active.'); }
     catch (err) { setError(messageOf(err)); setVersions(null); }
     finally { setBusy(false); }
   }

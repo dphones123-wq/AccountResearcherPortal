@@ -90,14 +90,16 @@ function mergeEntries(before: Entry[], now: Entry[], onto: Entry[]) {
   return out;
 }
 
+// A draft loaded from Version history stays exactly as loaded (plus any edits since) on the new version, so it can be proposed as a rollback.
+export function keepDraft(draft: ResearchConfig, activated: ResearchConfig): ResearchConfig {
+  const text = new Map(draft.prompts.map(prompt => [prompt.id, prompt.text]));
+  return { ...activated, profile: draft.profile, prompts: activated.prompts.map(prompt => text.has(prompt.id) ? { ...prompt, text: text.get(prompt.id)! } : prompt) };
+}
+
 export function rebaseDraft(old: ResearchConfig, proposed: string, draft: ResearchConfig, activated: ResearchConfig): ResearchConfig {
   // No snapshot (a proposal reopened after reload): every draft edit counts as made after proposing.
   const [proposedProfile, proposedEdits] = JSON.parse(proposed || '[false, {}]') as [ResearchConfig['profile'] | false, Record<string, string>];
   const oldText = new Map(old.prompts.map(prompt => [prompt.id, prompt.text]));
-  // A draft restored to the version the proposal started from stays exactly that version, so it can be proposed as a rollback.
-  if (JSON.stringify(draft.profile) === JSON.stringify(old.profile) && draft.prompts.every(prompt => prompt.text === oldText.get(prompt.id))) {
-    return { ...activated, profile: old.profile, prompts: activated.prompts.map(prompt => oldText.has(prompt.id) ? { ...prompt, text: oldText.get(prompt.id)! } : prompt) };
-  }
   const later = new Map(draft.prompts.filter(prompt => prompt.text !== (proposedEdits[prompt.id] ?? oldText.get(prompt.id))).map(prompt => [prompt.id, prompt.text]));
   const prompts = activated.prompts.map(prompt => later.has(prompt.id) ? { ...prompt, text: later.get(prompt.id)! } : prompt);
   const before = (proposedProfile || old.profile) as Record<string, unknown> | null;
