@@ -87,6 +87,41 @@ test('prompt edits become a reviewed proposal that activates only after sign-off
   expect(JSON.parse(String(signoff?.[1]?.body))).toEqual({ by: 'Dana', confirm: true });
 });
 
+test('returning the only proposed prompt to its live text stays unsaved and survives sign-off', async () => {
+  if (!HTMLDialogElement.prototype.showModal) HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  const approved = reviewOf('Proposed text', { status: 'approved' });
+  vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+    let json: unknown = path === '/api/research-config' ? base : { ready: false, keys: {} };
+    if (path === '/api/research-config/review') json = { review: init?.method === 'PUT' ? approved : null };
+    if (path.endsWith('/signoff')) json = { config: { ...base, revision: 2, prompts: [{ ...base.prompts[0], text: 'Proposed text' }] } };
+    return { ok: true, json: async () => json };
+  }));
+  renderEditor(<LocalApp />);
+  fireEvent.click(await screen.findByRole('tab', { name: 'Prompts' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Prompt text' }), { target: { value: 'Proposed text' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Back to editing' }));
+  fireEvent.click(screen.getByRole('tab', { name: /Prompts/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Undo edits' }));
+  const unload = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(unload);
+  expect(unload.defaultPrevented).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Briefs' }));
+  const discard = await screen.findByRole('dialog', { name: 'Discard unsaved changes?' });
+  fireEvent.click(within(discard).getByRole('button', { name: 'Keep editing' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Open review' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Sign off and activate…' }));
+  const confirm = await screen.findByRole('dialog', { name: 'Sign off and activate' });
+  fireEvent.change(within(confirm).getByRole('textbox', { name: 'Your name' }), { target: { value: 'Dana' } });
+  fireEvent.click(within(confirm).getByRole('checkbox'));
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Sign off and activate' }));
+  await screen.findByText(/Edits you made after proposing are still in your draft/);
+  fireEvent.click(screen.getByRole('tab', { name: /Prompts/ }));
+  expect(screen.getByLabelText('Sample prompt edits').textContent).toBe('− Proposed text\n+ Saved text\n');
+});
+
 test('asks before replacing a proposal reopened from a different editing session', async () => {
   if (!HTMLDialogElement.prototype.showModal) HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   const request = vi.fn(async (path: string, init?: RequestInit) => ({

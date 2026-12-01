@@ -42,23 +42,22 @@ export default function ResearchEditor() {
   const edits = useMemo(() => base && draft ? promptEdits(base, draft) : {}, [base, draft]);
   const profileChanged = base?.profile !== draft?.profile && JSON.stringify(base?.profile) !== JSON.stringify(draft?.profile);
   const dirty = profileChanged || Object.keys(edits).length > 0;
-  // Edits already in the stored proposal are safe to leave; anything typed since is not.
   const snapshot = JSON.stringify([profileChanged && draft?.profile, edits]);
-  const unproposed = dirty && snapshot !== proposed;
-  // After proposing, any difference from the proposal (even restoring the live version) is a later edit.
+  // Returning to the active version is still an unsaved change if there is a different saved proposal.
   const later = proposed ? snapshot !== proposed : dirty;
   const [reviewInput, setReviewInput] = useState(false);
   // Set when Version history loads a version into the draft; that draft is kept as loaded at sign-off.
   const [restored, setRestored] = useState(false);
   // Counts drafts replaced wholesale (a loaded version), so an open card drops its stale Cancel snapshot.
   const [loaded, setLoaded] = useState(0);
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => (unproposed || reviewInput) && currentLocation.pathname !== nextLocation.pathname);
+  const unsaved = later || reviewInput;
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => unsaved && currentLocation.pathname !== nextLocation.pathname);
   useEffect(() => {
-    if (!dirty) return;
+    if (!unsaved) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  }, [unsaved]);
 
   function clearIssue() { setIssues([]); setError(''); setNotice(''); }
   const updateProfile = useCallback((profile: VendorProfile) => { setDraft(value => value && ({ ...value, profile })); clearIssue(); }, []);
