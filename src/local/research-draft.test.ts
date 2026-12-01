@@ -61,4 +61,13 @@ describe('rebaseDraft', () => {
     const activated = config(2, 'a', { capabilities: [{ id: 'a', n: 9 }, { id: 'b', n: 1 }] });
     expect(rebaseDraft(old, proposed, draft, activated).profile).toEqual({ capabilities: [{ id: 'a', n: 9 }, { id: 'b', n: 1 }, { id: 'b', n: 5 }] });
   });
+  it('keeps a product whose deletion review rejected in its original place', () => {
+    const old = config(1, 'a', { capabilities: [{ id: 'a', n: 1 }, { id: 'b', n: 1 }, { id: 'c', n: 1 }] });
+    const proposed = JSON.stringify([{ capabilities: [{ id: 'a', n: 1 }, { id: 'c', n: 1 }] }, {}]);
+    const draft = config(1, 'a', { capabilities: [{ id: 'a', n: 1 }, { id: 'c', n: 2 }] });
+    const activated = config(2, 'a', { capabilities: [{ id: 'a', n: 1 }, { id: 'b', n: 1 }, { id: 'c', n: 1 }] });
+    expect(rebaseDraft(old, proposed, draft, activated).profile).toEqual({
+      capabilities: [{ id: 'a', n: 1 }, { id: 'b', n: 1 }, { id: 'c', n: 2 }]
+    });
+  });
 });

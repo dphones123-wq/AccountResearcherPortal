@@ -53,7 +53,7 @@ type Entry = { id: string };
 const byId = (value: unknown): value is Entry[] => Array.isArray(value) && value.every(e => !!e && typeof e === 'object' && typeof (e as Entry).id === 'string');
 // Walks the draft list in order: entries unchanged since proposing take the activated (reviewed) version,
 // or stay out if review dropped them; edited, new and repeated-id entries come from the draft. Entries
-// only the activated version has (e.g. a deletion review rejected) are kept unless the draft re-adds them.
+// only the activated version has (e.g. a deletion review rejected) keep their place unless the draft re-adds them.
 function mergeEntries(before: Entry[], now: Entry[], onto: Entry[]) {
   const was = new Map(before.map(e => [e.id, JSON.stringify(e)]));
   const reviewed = new Map(onto.map(e => [e.id, e]));
@@ -65,7 +65,16 @@ function mergeEntries(before: Entry[], now: Entry[], onto: Entry[]) {
     if (first && was.get(e.id) === JSON.stringify(e)) { const r = reviewed.get(e.id); if (r) out.push(r); }
     else out.push(e);
   }
-  for (const e of onto) if (!was.has(e.id) && !seen.has(e.id)) out.push(e);
+  onto.forEach((e, i) => {
+    if (was.has(e.id) || seen.has(e.id)) return;
+    // Keep it where the activated version has it: right after its nearest earlier neighbour still in the list.
+    let at = 0;
+    for (let k = i - 1; k >= 0; k--) {
+      const j = out.findIndex(o => o.id === onto[k].id);
+      if (j >= 0) { at = j + 1; break; }
+    }
+    out.splice(at, 0, e);
+  });
   return out;
 }
 
