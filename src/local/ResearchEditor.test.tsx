@@ -274,3 +274,22 @@ test('a product ID flagged by validation stays editable while it is retyped', as
   fireEvent.change(screen.getByRole('textbox', { name: 'ID' }), { target: { value: 'a2x' } });
   expect(screen.getByRole('textbox', { name: 'ID' })).toHaveProperty('value', 'a2x');
 });
+
+test('undoing an edit to the rule after a deleted one restores that rule, not the deleted one', async () => {
+  const config = { ...base, profile: { ...base.profile, hard_rules: ['Never quote prices', 'Cite a source for every metric', 'Name the customer'] } };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => config })));
+  renderEditor();
+  fireEvent.click(await screen.findByRole('tab', { name: 'Rules & ICP' }));
+  fireEvent.click(within(screen.getAllByRole('article', { name: 'Hard rule' })[0]).getByRole('button', { name: 'Remove' }));
+  const cite = screen.getAllByRole('article', { name: 'Hard rule' }).find(rule => rule.textContent?.includes('Cite a source'))!;
+  fireEvent.click(within(cite).getByRole('button', { name: 'Edit' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Rule' }), { target: { value: 'Cite a public source for every metric' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  const edited = screen.getAllByRole('article', { name: 'Hard rule' }).find(rule => rule.textContent?.includes('public source'))!;
+  expect(edited.textContent).toContain('Edited');
+  fireEvent.click(within(edited).getByRole('button', { name: 'Undo edits' }));
+  const rules = screen.getAllByRole('article', { name: 'Hard rule' });
+  expect(rules.find(rule => rule.textContent?.includes('Cite a source'))?.textContent).toContain('Live');
+  expect(rules.find(rule => rule.textContent?.includes('Never quote prices'))?.textContent).toContain('Will be removed');
+});
+

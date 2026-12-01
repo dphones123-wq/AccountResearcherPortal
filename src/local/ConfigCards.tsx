@@ -79,7 +79,26 @@ function buildCards(base: ResearchConfig, draft: ResearchConfig, setProfile: (pr
     const match = rules.map(() => -1);
     const used = new Set<number>();
     rules.forEach((rule, i) => { const li = liveRules.findIndex((old, j) => !used.has(j) && old === rule); if (li >= 0) { used.add(li); match[i] = li; } });
-    rules.forEach((_, i) => { if (match[i] < 0 && i < liveRules.length && !used.has(i)) { used.add(i); match[i] = i; } });
+    // An edited rule pairs with an unmatched live rule between the same matched neighbours: in order when the
+    // counts agree, else by shared words. Pairing by index would tie it to a deleted neighbour, so Undo restored that.
+    const terms = (text: string) => new Set(text.toLowerCase().match(/[a-z0-9]+/g) ?? []);
+    let from = 0, gap: number[] = [];
+    const pair = (to: number) => {
+      const lives = liveRules.map((_, j) => j).filter(j => j >= from && j < to && !used.has(j));
+      if (gap.length === lives.length) gap.forEach((i, k) => { match[i] = lives[k]; used.add(lives[k]); });
+      else for (const i of gap) {
+        const own = terms(rules[i]);
+        let best = -1, score = 0;
+        for (const j of lives) {
+          const shared = used.has(j) ? 0 : [...terms(liveRules[j])].filter(word => own.has(word)).length;
+          if (shared > score) { best = j; score = shared; }
+        }
+        if (best >= 0) { match[i] = best; used.add(best); }
+      }
+      gap = [];
+    };
+    rules.forEach((_, i) => { if (match[i] < 0) gap.push(i); else { pair(match[i]); from = Math.max(from, match[i] + 1); } });
+    pair(liveRules.length);
     rules.forEach((rule, i) => {
       const before = match[i] >= 0 ? liveRules[match[i]] : undefined;
       cards.push({ key: `hard_rules#${i}`, group: 'rules', title: 'Hard rule', subtitle: rule, chips: [], state: stateOf(before, rule), value: rule, live: before, path: `hard_rules.${i}`, form: 'text',
