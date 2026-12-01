@@ -5,18 +5,18 @@ import { diffLines } from './research-draft';
 
 // Shared review screen for onboarding drafts and proposed prompt/profile changes: grouped cards with
 // approve, edit, comment and remove; flagged items are never bulk-approved; sign-off is a dialog.
-const groupLabels: Record<ReviewGroup, string> = {
+export const groupLabels: Record<ReviewGroup, string> = {
   products: 'Products', proof: 'Proof points', personas: 'Personas', rules: 'Rules & ICP', prompts: 'Prompts',
 };
 const kindLabels = { add: 'Added', change: 'Changed', delete: 'Deleted' } as const;
 const REVIEWER_KEY = 'account-researcher-reviewer';
-const textOf = (value: ProfileValue | undefined) => value == null ? '' : typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+export const textOf = (value: ProfileValue | undefined) => value == null ? '' : typeof value === 'string' ? value : JSON.stringify(value, null, 2);
 const isRecord = (value: ProfileValue | undefined): value is VendorProfile => !!value && typeof value === 'object' && !Array.isArray(value);
 const isLines = (value: ProfileValue | undefined) => Array.isArray(value) && value.every(item => typeof item === 'string');
 const fieldKey = (item: ReviewItem) => item.id.startsWith('section:') ? item.id.slice(8) : item.id;
 const savedReviewer = () => { try { return localStorage.getItem(REVIEWER_KEY) ?? ''; } catch { return ''; } };
 
-function Diff({ before, after, label }: { before: string; after: string; label: string }) {
+export function Diff({ before, after, label }: { before: string; after: string; label: string }) {
   return <pre className="re-diff re-code gr-diff" aria-label={label}>{diffLines(before, after).map((line, i) =>
     <span key={i} className={line.kind === 'added' ? 're-added' : line.kind === 'removed' ? 're-removed' : undefined}>{line.kind === 'added' ? '+ ' : line.kind === 'removed' ? '− ' : '  '}{line.text}{'\n'}</span>)}</pre>;
 }

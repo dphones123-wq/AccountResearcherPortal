@@ -121,3 +121,16 @@
 .gr-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--status-running); border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; }
 .re a.gr-open { color: var(--accent); font-weight: 600; text-decoration: none; }
 .gr-banner { margin-top: 14px; }
+.re p.re-proposal-note { margin-top: 6px; color: var(--text-primary); }
+.re-header-actions { align-items: center; }
+.cc .gr-tabs { margin-top: 14px; }
+.gr-chip.cc-state-edited, .gr-chip.cc-state-added { color: var(--accent); border-color: var(--accent); }
+.gr-chip.cc-state-removed { color: var(--status-failed-text); }
+.gr-card.cc-removed { opacity: .6; }
+.gr-card.cc-edited, .gr-card.cc-added { border-left: 3px solid var(--accent); }
+.re p.cc-text { margin-top: 6px; color: var(--text-primary); }
+.cc-summary { margin: 8px 0 0; display: grid; gap: 4px; }
+.cc-summary div { display: grid; grid-template-columns: minmax(110px, 180px) minmax(0, 1fr); gap: 10px; }
+.cc-summary dt { color: var(--text-secondary); font-weight: 600; font-size: 12px; }
+.cc-summary dd { margin: 0; color: var(--text-primary); overflow-wrap: anywhere; }
+@media (max-width: 500px) { .cc-summary div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
