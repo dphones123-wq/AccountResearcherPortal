@@ -65,8 +65,12 @@ test('searches saved executives by role, supports keyboard selection and submits
   fireEvent.keyDown(executive, { key: 'Tab' }); expect(screen.queryByRole('listbox')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Show executives from saved brief' }));
   fireEvent.keyDown(executive, { key: 'Escape' }); expect(screen.queryByRole('listbox')).toBeNull();
+  fireEvent.change(screen.getByLabelText(/Meeting date and time/), { target: { value: '2099-01-01T12:00' } });
   fireEvent.change(executive, { target: { value: 'Technology' } });
   expect(screen.getAllByRole('option')).toHaveLength(1);
+  expect(fireEvent.keyDown(executive, { key: 'Enter' })).toBe(false);
+  expect(executive).toHaveProperty('value', 'Matej Pfajfar, Group Chief Technology Officer');
+  expect(fetcher.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
   fireEvent.keyDown(executive, { key: 'ArrowDown' }); fireEvent.keyDown(executive, { key: 'Enter' });
   expect(executive).toHaveProperty('value', 'Matej Pfajfar, Group Chief Technology Officer');
   expect(screen.queryByRole('listbox')).toBeNull();
