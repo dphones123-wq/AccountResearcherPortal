@@ -48,7 +48,7 @@ function ExecutivePicker({ company, website, value, onChange }: { company: strin
     input.current?.focus(); setFiltering(false); setOpen(false); setActive(-1);
   }
   function keyDown(event: React.KeyboardEvent<HTMLInputElement>) {
-    if (event.key === 'Escape') { setOpen(false); setActive(-1); return; }
+    if (event.key === 'Escape' || event.key === 'Tab') { setOpen(false); setActive(-1); return; }
     if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && suggestions.length) {
       event.preventDefault();
       if (!expanded) { setFiltering(false); setOpen(true); setActive(event.key === 'ArrowDown' ? 0 : suggestions.length - 1); }
@@ -66,7 +66,7 @@ function ExecutivePicker({ company, website, value, onChange }: { company: strin
           aria-activedescendant={expanded && matches[active] ? `meeting-executive-${active}` : undefined} aria-describedby="meeting-executive-hint"
           onChange={event => { onChange(event.target.value); setFiltering(true); setOpen(true); setActive(-1); }}
           onFocus={() => setOpen(true)} onKeyDown={keyDown} placeholder="Search saved executives or type a name" />
-        <button type="button" className="meeting-executive-toggle" aria-label="Show executives from saved brief" disabled={!suggestions.length}
+        <button type="button" tabIndex={-1} className="meeting-executive-toggle" aria-label="Show executives from saved brief" disabled={!suggestions.length}
           onMouseDown={event => event.preventDefault()} onClick={() => { input.current?.focus(); setFiltering(false); setOpen(!expanded); setActive(-1); }}><span aria-hidden="true">▾</span></button>
       </div>
       {expanded && <div id="meeting-executive-options" className="meeting-executive-options" role="listbox" aria-label="Executives from saved account brief">

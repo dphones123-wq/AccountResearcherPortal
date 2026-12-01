@@ -62,6 +62,9 @@ test('searches saved executives by role, supports keyboard selection and submits
   const executive = screen.getByRole('combobox', { name: 'Executive' });
   fireEvent.click(screen.getByRole('button', { name: 'Show executives from saved brief' }));
   expect(screen.getAllByRole('option')).toHaveLength(2);
+  fireEvent.keyDown(executive, { key: 'Tab' }); expect(screen.queryByRole('listbox')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Show executives from saved brief' }));
+  fireEvent.keyDown(executive, { key: 'Escape' }); expect(screen.queryByRole('listbox')).toBeNull();
   fireEvent.change(executive, { target: { value: 'Technology' } });
   expect(screen.getAllByRole('option')).toHaveLength(1);
   fireEvent.keyDown(executive, { key: 'ArrowDown' }); fireEvent.keyDown(executive, { key: 'Enter' });
