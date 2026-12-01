@@ -639,16 +639,16 @@ function DataRow({
 }) {
   return (
     <div style={{
-      display: 'flex', gap: 16, padding: '14px 0',
+      display: 'flex', flexWrap: 'wrap', gap: 16, padding: '14px 0',
       borderBottom: `1px solid ${COLORS.borderLight}`,
       borderLeft: `3px solid ${accent}`,
       paddingLeft: 14,
     }}>
-      <div style={{ width: 180, flexShrink: 0 }}>
+      <div style={{ flex: '0 1 180px', minWidth: 0, overflowWrap: 'anywhere' }}>
         <div style={{ fontSize: 15, fontWeight: 600, color: COLORS.heading, fontFamily: FONTS.sans }}>{title}</div>
         {subtitle && <div style={{ fontSize: 13, color: COLORS.tertiary, fontFamily: FONTS.sans, marginTop: 2 }}>{subtitle}</div>}
       </div>
-      <div style={{ flex: 1, fontSize: 16, color: COLORS.secondary, lineHeight: 1.65, fontFamily: FONTS.sans }}>
+      <div style={{ flex: '1 1 220px', minWidth: 0, overflowWrap: 'anywhere', fontSize: 16, color: COLORS.secondary, lineHeight: 1.65, fontFamily: FONTS.sans }}>
         {children}
       </div>
     </div>
