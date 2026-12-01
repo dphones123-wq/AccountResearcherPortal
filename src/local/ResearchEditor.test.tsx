@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import LocalApp from './LocalApp';
 import ResearchEditor from './ResearchEditor';
+import { Diff } from './GuidedReview';
 import type { ChangeReview, ResearchConfig, ReviewItem } from './api';
 import { diffLines } from './research-draft';
 
@@ -196,4 +197,9 @@ test('leaving the review with a typed but unsaved card comment asks first', asyn
   await screen.findByRole('dialog', { name: 'Discard unsaved changes?' });
   fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
   expect(screen.getByRole('textbox', { name: 'Comment' })).toHaveProperty('value', 'Half-written note');
+});
+
+test('record diffs list only the changed fields by name', () => {
+  render(<Diff label="Product edits" before={{ name: 'A', value_ladder: { executive_objective: 'Old' } }} after={{ name: 'A', value_ladder: { executive_objective: 'New' } }} />);
+  expect(screen.getByRole('group', { name: 'Product edits' }).textContent).toBe('Value ladder › Executive objective− Old\n+ New\n');
 });

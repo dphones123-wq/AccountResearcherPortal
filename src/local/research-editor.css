@@ -134,3 +134,5 @@
 .cc-summary dt { color: var(--text-secondary); font-weight: 600; font-size: 12px; }
 .cc-summary dd { margin: 0; color: var(--text-primary); overflow-wrap: anywhere; }
 @media (max-width: 500px) { .cc-summary div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+.gr-field-diff { display: grid; gap: 8px; }
+.gr-field-name { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; }

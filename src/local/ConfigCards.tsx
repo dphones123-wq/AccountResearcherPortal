@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ProfileValue, ResearchConfig, ResearchIssue, ReviewGroup, VendorProfile } from './api';
-import { Diff, groupLabels, textOf } from './GuidedReview';
+import { Diff, groupLabels } from './GuidedReview';
 import { Field, Fields, Panel } from './ProfileFields';
 import { array, mapping, title } from './profile-values';
 
@@ -153,7 +153,7 @@ function Card({ card, profile, open, setOpen, issues, disabled }: {
       {item.source && <p className="gr-link"><a href={/^https?:/.test(str(item.source)) ? str(item.source) : `https://${str(item.source)}`} target="_blank" rel="noreferrer">{str(item.source)}</a></p>}
     </div> : card.subtitle && card.form !== 'text' && <p className="gr-subtitle">{card.subtitle}</p>}
     {card.form === 'text' && !open && <p className="cc-text">{str(card.value) || <em>Empty rule</em>}</p>}
-    {!open && card.state === 'edited' && <Diff label={`${card.title} edits`} before={textOf(card.live)} after={textOf(card.value)} />}
+    {!open && card.state === 'edited' && <Diff label={`${card.title} edits`} before={card.live} after={card.value} />}
     {!open && card.form !== 'text' && card.group !== 'proof' && <details className="gr-details"><summary>{card.form === 'prompt' ? 'Show prompt' : 'Details'}</summary>
       {card.form === 'prompt' ? <pre className="re-code">{str(card.value)}</pre> : <Summary value={card.value} />}</details>}
     {open && card.set && <div className="gr-edit">
