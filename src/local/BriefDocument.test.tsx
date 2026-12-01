@@ -1,0 +1,46 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import BriefDocument from './BriefDocument';
+import LocalApp from './LocalApp';
+
+afterEach(() => vi.unstubAllGlobals());
+
+const data = {
+  pov_json: { company: 'Acme', about: { who_they_are: 'Acme builds design tools for teams.' }, sources_used: [{ url: 'https://acme.example/report', title: 'Annual report' }] },
+  personas_json: { matrix: { engineering: { eb: [{ name: 'Ada Lovelace', title: 'CTO' }] } } },
+  hooks_json: null, value_pyramid: null, schema_version: 2, market: 'en',
+};
+
+test('renders the shared brief sections and expands contacts using the local API only', async () => {
+  const fetcher = vi.fn(async () => ({ ok: true, json: async () => ({ brief: data }) }));
+  vi.stubGlobal('fetch', fetcher);
+  render(<BriefDocument id="job-123" />);
+  fireEvent.click(await screen.findByText('About'));
+  expect(await screen.findByText('Acme builds design tools for teams.')).toBeTruthy();
+  fireEvent.click(screen.getByText('Who to contact', { exact: false }));
+  expect(screen.getByText('Ada Lovelace')).toBeTruthy();
+  fireEvent.click(screen.getByText('Sources'));
+  expect(screen.getByRole('link', { name: /Annual report/ }).getAttribute('href')).toBe('https://acme.example/report');
+  expect(fetcher.mock.calls).toEqual([['/api/jobs/job-123/brief.json', { headers: undefined }]]);
+});
+
+test('keeps PDF-only history and failed brief loads readable rather than showing an empty page', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ brief: null }) })));
+  const view = render(<BriefDocument id="old-job" />);
+  expect(await screen.findByText(/older brief was saved as a PDF/)).toBeTruthy();
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, json: async () => ({ error: 'Cannot read saved brief data. The PDF is still available.' }) })));
+  view.rerender(<BriefDocument id="bad-job" />);
+  expect(await screen.findByText(/Cannot read saved brief data/)).toBeTruthy();
+});
+
+test('completed local jobs open the in-app brief and expose an attachment download, not a PDF iframe', async () => {
+  const job = { id: 'job-123', company: 'Acme', url: 'https://acme.example', status: 'complete', created_at: new Date().toISOString(), language: 'english' };
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => ({ ok: true, json: async () => path.endsWith('brief.json') ? { brief: data } : job })));
+  const view = render(<MemoryRouter initialEntries={['/briefs/job-123']}><LocalApp /></MemoryRouter>);
+  fireEvent.click(await screen.findByText('About'));
+  expect(await screen.findByText('Acme builds design tools for teams.')).toBeTruthy();
+  expect(screen.getByRole('link', { name: /Download PDF/ }).getAttribute('href')).toBe('/api/jobs/job-123/brief.pdf?download=1');
+  expect(view.container.querySelector('iframe')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Back to briefs' })).toBeTruthy();
+});

@@ -59,7 +59,17 @@ export const listJobs = () => call<{ jobs: LocalJob[]; active: string | null }>(
 export const getJob = (id: string) => call<LocalJob>(`/api/jobs/${encodeURIComponent(id)}`);
 export const createJob = (job: { company: string; url: string; language: string }) =>
   call<LocalJob>('/api/jobs', { method: 'POST', body: JSON.stringify(job) });
-export const briefUrl = (id: string) => `/api/jobs/${encodeURIComponent(id)}/brief.pdf`;
+export const briefUrl = (id: string, download = false) => `/api/jobs/${encodeURIComponent(id)}/brief.pdf${download ? '?download=1' : ''}`;
+
+export interface LocalBriefData {
+  pov_json: Record<string, unknown>;
+  personas_json: Record<string, unknown> | null;
+  hooks_json: Record<string, unknown> | null;
+  value_pyramid: Record<string, unknown> | null;
+  schema_version: number;
+  market: string | null;
+}
+export const getBrief = (id: string) => call<{ brief: LocalBriefData | null }>(`/api/jobs/${encodeURIComponent(id)}/brief.json`);
 export interface FeedbackStatus { configured: boolean; app_version: string; macos_version: string | null }
 export interface FeedbackAttachment { filename: string; content_type: string; content_base64: string }
 export interface FeedbackInput { type: 'bug' | 'feature'; message: string; attachment?: FeedbackAttachment }
