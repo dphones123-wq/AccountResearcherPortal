@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import BriefDocument from './BriefDocument';
 import LocalApp from './LocalApp';
@@ -52,4 +52,18 @@ test('completed local jobs open the in-app brief and expose an attachment downlo
   expect(screen.getByRole('link', { name: /Download PDF/ }).getAttribute('href')).toBe('/api/jobs/job-123/brief.pdf?download=1');
   expect(view.container.querySelector('iframe')).toBeNull();
   expect(screen.getByRole('button', { name: 'Back to briefs' })).toBeTruthy();
+});
+
+test.each([false, true])('Feedback navigation reflects API availability (%s), not whether forwarding is configured', async available => {
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => ({
+    ok: path !== '/api/feedback' || available,
+    status: path === '/api/feedback' && !available ? 404 : 200,
+    json: async () => path === '/api/feedback' ? (available ? { configured: false } : { error: 'Not found' })
+      : path === '/api/jobs' ? { jobs: [], active: null } : { ready: true },
+  })));
+  render(<MemoryRouter initialEntries={[available ? '/briefs' : '/feedback']}><LocalApp /></MemoryRouter>);
+  // An unsupported direct link safely lands on the list, without mounting the form.
+  await screen.findByRole('heading', { name: 'Briefs' });
+  await waitFor(() => expect(!!screen.queryByRole('button', { name: 'Feedback' })).toBe(available));
+  expect(screen.queryByText(/Could not load feedback/)).toBeNull();
 });

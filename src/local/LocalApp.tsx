@@ -14,7 +14,7 @@ import BriefDocument from './BriefDocument';
 import { OnboardingDetail, OnboardingList } from './OnboardingReview';
 import { LANGUAGE_OPTIONS, detectLanguageFromUrl } from '../lib/language-detect';
 import {
-  getSetup, saveKeys, listJobs, getJob, createJob, briefUrl,
+  getSetup, saveKeys, listJobs, getJob, createJob, briefUrl, getFeedbackStatus,
   type SetupStatus, type LocalJob, type KeyName,
 } from './api';
 
@@ -181,7 +181,7 @@ function TutorialPage() {
   );
 }
 
-function LocalLayout({ children }: { children: React.ReactNode }) {
+function LocalLayout({ children, feedbackAvailable }: { children: React.ReactNode; feedbackAvailable: boolean }) {
   const { theme, toggle } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
@@ -193,7 +193,7 @@ function LocalLayout({ children }: { children: React.ReactNode }) {
     color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
     background: active ? 'var(--bg-elevated)' : 'transparent',
   });
-  const items = NAV.map(item => {
+  const items = NAV.filter(item => item.path !== '/feedback' || feedbackAvailable).map(item => {
     const Icon = item.icon;
     const active = location.pathname.startsWith(item.path);
     return (
@@ -530,7 +530,16 @@ function BriefPage() {
 export default function LocalApp() {
   const [setup, setSetup] = useState<SetupStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [feedbackAvailable, setFeedbackAvailable] = useState<boolean | null>(null);
   useEffect(() => { getSetup().then(setSetup).catch(e => setError(e.message)); }, []);
+  useEffect(() => {
+    let cancelled = false;
+    // A rebuilt portal can also run on older local servers without Feedback.
+    getFeedbackStatus().then(status => {
+      if (!cancelled) setFeedbackAvailable(typeof status.configured === 'boolean');
+    }).catch(() => { if (!cancelled) setFeedbackAvailable(false); });
+    return () => { cancelled = true; };
+  }, []);
 
   if (error) {
     return (
@@ -541,14 +550,14 @@ export default function LocalApp() {
   }
   if (!setup) return null;
   return (
-    <LocalLayout>
+    <LocalLayout feedbackAvailable={feedbackAvailable === true}>
       <Routes>
         <Route path="/setup" element={<SetupPage onSaved={setSetup} />} />
         <Route path="/setup/research" element={<ResearchEditor />} />
         <Route path="/setup/onboarding" element={<OnboardingList />} />
         <Route path="/setup/onboarding/:id" element={<OnboardingDetail />} />
         <Route path="/tutorial" element={<TutorialPage />} />
-        <Route path="/feedback" element={<Feedback />} />
+        <Route path="/feedback" element={feedbackAvailable === null ? null : feedbackAvailable ? <Feedback /> : <Navigate to="/briefs" replace />} />
         <Route path="/submit" element={<SubmitPage ready={setup.ready} />} />
         <Route path="/briefs" element={<BriefsPage />} />
         <Route path="/briefs/:id" element={<BriefPage />} />
