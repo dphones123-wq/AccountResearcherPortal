@@ -69,7 +69,7 @@ export default function Feedback() {
         }} />
         <p id="feedback-file-help" className="feedback-help">PNG, JPG, WebP or PDF · up to 5 MB. Only a file you choose is attached.</p>
         {fileError && <p role="alert" className="feedback-error">{fileError}</p>}
-        {file && <div className="feedback-file"><span>{file.name} · {(file.size / 1024).toFixed(0)} KB</span><button type="button" onClick={() => { setFile(null); setFileError(''); if (fileInput.current) fileInput.current.value = ''; }}>Remove attachment</button></div>}
+        {(file || fileError) && <div className="feedback-file"><span>{file ? `${file.name} · ${(file.size / 1024).toFixed(0)} KB` : 'Attachment not added'}</span><button type="button" onClick={() => { setFile(null); setFileError(''); if (fileInput.current) fileInput.current.value = ''; }}>Remove attachment</button></div>}
       </fieldset>
       <div className="feedback-privacy"><h2>What gets sent</h2>
         <p>Your signed-in email, message, feedback type and any attachment you choose.</p>

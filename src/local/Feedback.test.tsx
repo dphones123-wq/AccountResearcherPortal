@@ -59,6 +59,11 @@ test('optional attachment is opt-in, removable, size/type limited and included o
   expect(screen.getByRole('button', { name: 'Send feedback' })).toHaveProperty('disabled', true);
   fireEvent.change(input, { target: { files: [new File([new Uint8Array(5_000_001)], 'large.pdf', { type: 'application/pdf' })] } });
   expect(screen.getByRole('alert')).toHaveProperty('textContent', 'Choose a PNG, JPG, WebP or PDF up to 5 MB.');
+  fireEvent.click(screen.getByRole('button', { name: 'Remove attachment' }));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(input).toHaveProperty('value', '');
+  expect(screen.getByRole('textbox', { name: 'What happened?' })).toHaveProperty('value', 'The app stopped responding.');
+  expect(screen.getByRole('button', { name: 'Send feedback' })).toHaveProperty('disabled', false);
   const pdf = new File(['%PDF-test'], 'screenshot.pdf', { type: 'application/pdf' });
   fireEvent.change(input, { target: { files: [pdf] } });
   fireEvent.click(screen.getByRole('button', { name: 'Remove attachment' }));
