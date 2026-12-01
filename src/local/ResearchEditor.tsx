@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useBlocker } from 'react-router-dom';
 import usePageTitle from '../hooks/usePageTitle';
 import {
@@ -7,7 +7,7 @@ import {
   type ChangeReview, type ResearchConfig, type ResearchIssue, type ResearchVersion, type ReviewAction, type ReviewGroup, type VendorProfile,
 } from './api';
 import GuidedReview from './GuidedReview';
-import ConfigCards, { type Focus } from './ConfigCards';
+import ConfigCards, { type EntryOrigins, type Focus } from './ConfigCards';
 import { cleanProfile, promptEdits, rebaseDraft, keepDraft } from './research-draft';
 import { ValidationIssues, mapping } from './profile-values';
 import './research-editor.css';
@@ -18,6 +18,7 @@ export default function ResearchEditor() {
   usePageTitle('Prompts & rules');
   const [base, setBase] = useState<ResearchConfig | null>(null);
   const [draft, setDraft] = useState<ResearchConfig | null>(null);
+  const origins = useRef<EntryOrigins>(new WeakMap());
   const [focus, setFocus] = useState<Focus | null>(null);
   const [versions, setVersions] = useState<ResearchVersion[] | null>(null);
   const [issues, setIssues] = useState<ResearchIssue[]>([]);
@@ -142,7 +143,7 @@ export default function ResearchEditor() {
           {issue.id === 'profile' ? issue.message : `${draft.prompts.find(prompt => prompt.id === issue.id)?.name ?? issue.id}: ${issue.message}`}</button>}</li>)}</ul>}</div>}
       {!draft.profile && <p className="re-note">No vendor profile is configured for this brain.</p>}
       <ValidationIssues.Provider value={issues}>
-        <ConfigCards base={base} draft={draft} setProfile={updateProfile} setPrompt={updatePrompt} issues={issues} focus={focus} disabled={busy} loaded={loaded} />
+        <ConfigCards base={base} draft={draft} setProfile={updateProfile} setPrompt={updatePrompt} issues={issues} focus={focus} disabled={busy} loaded={loaded} origins={origins.current} />
       </ValidationIssues.Provider>
     </>}
     {replaceReview && <dialog ref={node => { if (node && !node.open) node.showModal(); }}

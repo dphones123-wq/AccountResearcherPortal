@@ -328,6 +328,58 @@ test('adding a problem link to a text-only urgency driver retains its descriptio
   ]);
 });
 
+test('editing a text-only driver after removing its predecessor retains Undo without a duplicate Restore', async () => {
+  const description = 'A dated platform migration';
+  const config = { ...base, profile: { ...base.profile,
+    problems: [{ id: 'slow_delivery', executive_objective: 'Ship faster' }],
+    urgency_drivers: ['A new regulation', 'A funding round', description,
+      { type: 'fixed_deadline', qualifies: 'A launch date', raises: [] }],
+  } };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => config })));
+  renderEditor();
+  fireEvent.click(await screen.findByRole('tab', { name: 'Rules & ICP' }));
+  const drivers = within(screen.getByRole('region', { name: 'Urgency drivers' }));
+  const cardFor = (text: string) => within(drivers.getAllByRole('article').find(card => within(card).queryByText(text, { exact: true }))!);
+  fireEvent.click(cardFor('A new regulation').getByRole('button', { name: 'Remove' }));
+  fireEvent.click(cardFor(description).getByRole('button', { name: 'Edit' }));
+  fireEvent.click(cardFor('Qualifies when').getByRole('button', { name: 'Slow delivery' }));
+  fireEvent.click(drivers.getByRole('button', { name: 'Done' }));
+  expect(drivers.getAllByRole('button', { name: 'Restore' })).toHaveLength(1);
+  fireEvent.click(drivers.getByRole('button', { name: 'Undo edits' }));
+  expect(cardFor(description).getByText('Live')).toBeTruthy();
+  expect(cardFor('A funding round').getByText('Live')).toBeTruthy();
+  expect(cardFor('Fixed deadline').getByText('Live')).toBeTruthy();
+  fireEvent.click(drivers.getByRole('button', { name: 'Restore' }));
+  expect(drivers.getAllByText('Live')).toHaveLength(4);
+  expect(drivers.getAllByRole('article').map(card => card.textContent)).toEqual([
+    expect.stringContaining('A new regulation'), expect.stringContaining('A funding round'),
+    expect.stringContaining(description), expect.stringContaining('Fixed deadline'),
+  ]);
+});
+
+test('a reordered historical draft matches mixed urgency drivers regardless of position', async () => {
+  const first = 'A dated platform migration';
+  const second = 'A funding round';
+  const fixed = { type: 'fixed_deadline', qualifies: 'A launch date', raises: [] };
+  const profile = { ...base.profile, urgency_drivers: [first, second, fixed] };
+  const config = { ...base, profile };
+  const older = { ...base, revision: 0, profile: { ...profile, urgency_drivers: [fixed, second, first] } };
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => ({ ok: true, json: async () =>
+    path === '/api/research-config/versions' ? { versions: [older] }
+      : path === '/api/research-config/versions/0' ? older : config })));
+  renderEditor();
+  fireEvent.click(await screen.findByRole('tab', { name: 'Rules & ICP' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Version history' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Restore as draft' }));
+  const drivers = within(screen.getByRole('region', { name: 'Urgency drivers' }));
+  await within(drivers.getByRole('article', { name: 'Fixed deadline' })).findByText('Live');
+  await waitFor(() => expect(drivers.getAllByRole('article').map(card => card.textContent)).toEqual([
+    expect.stringContaining('Fixed deadline'), expect.stringContaining(second), expect.stringContaining(first),
+  ]));
+  expect(drivers.getAllByText('Live')).toHaveLength(3);
+  expect(drivers.queryByRole('button', { name: 'Restore' })).toBeNull();
+});
+
 test('line diff preserves repeated and unchanged lines in order', () => {
   expect(diffLines('first\nrepeat\nthen\nrepeat', 'first\nthen\nrepeat\nadded')).toEqual([
     { kind: 'same', text: 'first' }, { kind: 'removed', text: 'repeat' },

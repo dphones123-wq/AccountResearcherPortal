@@ -29,8 +29,10 @@ const lines = (value: ProfileValue | undefined) => ([] as ProfileValue[]).concat
 const covers = (card: EditCard, issue: ResearchIssue) => card.promptId ? issue.id === card.promptId
   : issue.id === 'profile' && !!issue.path && (issue.path === card.path || issue.path.startsWith(`${card.path}.`) || card.path.startsWith(`${issue.path}.`));
 type Adds = Partial<Record<ReviewGroup | ContextSection, { label: string; add: () => string }>>;
+// Keep origins out of the saved profile; a row's original live slot travels with it as the draft changes.
+export type EntryOrigins = WeakMap<ProfileValue[], { live: ProfileValue[]; indices: number[] }>;
 
-function buildCards(base: ResearchConfig, draft: ResearchConfig, setProfile: (profile: VendorProfile) => void, setPrompt: (id: string, text: string) => void) {
+function buildCards(base: ResearchConfig, draft: ResearchConfig, setProfile: (profile: VendorProfile) => void, setPrompt: (id: string, text: string) => void, origins: EntryOrigins) {
   const cards: EditCard[] = [];
   const adds: Adds = {};
   const p = draft.profile;
@@ -51,31 +53,37 @@ function buildCards(base: ResearchConfig, draft: ResearchConfig, setProfile: (pr
       const rows = array(p[kind]);
       const live = array(lp[kind]);
       const idOf = (row: ProfileValue) => str(mapping(row)[section === 'urgency_drivers' ? 'type' : 'id']);
+      const tracked = origins.get(rows);
+      const prior = tracked && (tracked.live === live || same(tracked.live, live)) ? tracked.indices : undefined;
       const used = new Set<number>();
       const matched = rows.map(() => -1);
       rows.forEach((row, i) => {
         const id = idOf(row);
-        const li = live.findIndex((old, j) => !used.has(j) && (id ? idOf(old) === id
-          : section === 'urgency_drivers' && typeof row === 'string' && old === row));
+        const li = id ? live.findIndex((old, j) => !used.has(j) && idOf(old) === id) : -1;
         if (li >= 0) { used.add(li); matched[i] = li; }
       });
       rows.forEach((row, i) => {
-        if (matched[i] < 0 && live[i] !== undefined && !used.has(i) && !idOf(row) && !idOf(live[i])
-          && !(section === 'urgency_drivers' && typeof live[i] === 'string' && 'type' in mapping(row))) {
-          used.add(i);
-          matched[i] = i;
-        }
+        if (idOf(row)) return;
+        const li = prior ? prior[i] : live.findIndex((old, j) => !used.has(j) && same(old, row));
+        if (li >= 0 && !used.has(li) && !idOf(live[li])) { used.add(li); matched[i] = li; }
+      });
+      const saveRows = (next: ProfileValue[], indices: number[]) => {
+        origins.set(next, { live, indices });
+        put(kind, next);
+      };
+      rows.forEach((row, i) => {
         const li = matched[i];
         const before = li >= 0 ? live[li] : undefined;
         cards.push({ key: `${kind}#${i}`, group, section, title: '', chips: [], state: stateOf(before, row), value: row, live: before, path: `${kind}.${i}`, form: kind === 'capabilities' ? 'product' : 'record', template: seed,
-          set: value => put(kind, rows.map((old, j) => j === i ? value : old)), remove: () => put(kind, rows.filter((_, j) => j !== i)), ...describe(mapping(row)) });
+          set: value => saveRows(rows.map((old, j) => j === i ? value : old), matched),
+          remove: () => saveRows(rows.filter((_, j) => j !== i), matched.filter((_, j) => j !== i)), ...describe(mapping(row)) });
       });
       live.forEach((row, li) => {
         if (used.has(li)) return;
         cards.push({ key: `${kind}-removed#${li}`, group, section, title: '', chips: [], state: 'removed', value: row, live: row, path: `${kind}-removed.${li}`, form: 'record',
-          restore: () => { const at = restoreAt(matched, li); put(kind, [...rows.slice(0, at), row, ...rows.slice(at)]); }, ...describe(mapping(row)) });
+          restore: () => { const at = restoreAt(matched, li); saveRows([...rows.slice(0, at), row, ...rows.slice(at)], [...matched.slice(0, at), li, ...matched.slice(at)]); }, ...describe(mapping(row)) });
       });
-      adds[section ?? group] = { label, add: () => { put(kind, [...rows, structuredClone(seed)]); return `${kind}#${rows.length}`; } };
+      adds[section ?? group] = { label, add: () => { saveRows([...rows, structuredClone(seed)], [...matched, -1]); return `${kind}#${rows.length}`; } };
     };
     collection('capabilities', 'products', product, '+ Add product', row => {
       const linked = proofs.filter(item => [...lines(item.capabilities), ...lines(item.capability)].includes(str(row.id))).length;
@@ -145,9 +153,9 @@ function buildCards(base: ResearchConfig, draft: ResearchConfig, setProfile: (pr
 // A restored row goes back after the draft row holding its nearest kept live predecessor, else before the one holding
 // its nearest kept successor, else at the end. Its live index alone is off by one for every earlier row still removed.
 const restoreAt = (matched: number[], li: number) => {
-  const after = matched.reduce((at, m, i) => m >= 0 && m < li ? i + 1 : at, -1);
-  const before = matched.findIndex(m => m > li);
-  return after >= 0 ? after : before >= 0 ? before : matched.length;
+  const prev = matched.reduce((nearest, m) => m >= 0 && m < li ? Math.max(nearest, m) : nearest, -1);
+  const next = matched.reduce((nearest, m) => m > li ? Math.min(nearest, m) : nearest, Infinity);
+  return prev >= 0 ? matched.indexOf(prev) + 1 : next < Infinity ? matched.indexOf(next) : matched.length;
 };
 
 const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
@@ -344,11 +352,11 @@ function Card({ card, profile, names, open, start, done, cancel, issues, disable
 
 export interface Focus { issue: ResearchIssue; seq: number }
 
-export default function ConfigCards({ base, draft, setProfile, setPrompt, issues, focus, disabled, loaded }: {
+export default function ConfigCards({ base, draft, setProfile, setPrompt, issues, focus, disabled, loaded, origins }: {
   base: ResearchConfig; draft: ResearchConfig; setProfile: (profile: VendorProfile) => void; setPrompt: (id: string, text: string) => void;
-  issues: ResearchIssue[]; focus: Focus | null; disabled: boolean; loaded: number;
+  issues: ResearchIssue[]; focus: Focus | null; disabled: boolean; loaded: number; origins: EntryOrigins;
 }) {
-  const { cards, adds } = useMemo(() => buildCards(base, draft, setProfile, setPrompt), [base, draft, setProfile, setPrompt]);
+  const { cards, adds } = useMemo(() => buildCards(base, draft, setProfile, setPrompt, origins), [base, draft, setProfile, setPrompt, origins]);
   const groups = (Object.keys(groupLabels) as ReviewGroup[]).filter(group => cards.some(card => card.group === group) || adds[group]);
   const [tab, setTab] = useState<ReviewGroup | undefined>(undefined);
   const active = tab && groups.includes(tab) ? tab : groups[0];
@@ -359,7 +367,7 @@ export default function ConfigCards({ base, draft, setProfile, setPrompt, issues
   const [opened, setEditing] = useState<{ key: string; loaded: number; profile: VendorProfile | null; prompts: Map<string, string> } | null>(null);
   const editing = opened?.loaded === loaded ? opened : null;
   const open = editing?.key ?? null;
-  const snapshot = () => ({ profile: structuredClone(draft.profile), prompts: new Map(draft.prompts.map(prompt => [prompt.id, prompt.text])) });
+  const snapshot = () => ({ profile: draft.profile, prompts: new Map(draft.prompts.map(prompt => [prompt.id, prompt.text])) });
   const setOpen = (key: string | null, saved = snapshot()) => setEditing(key ? { key, loaded, ...saved } : null);
   const cancel = (card: EditCard) => {
     if (editing && card.promptId) setPrompt(card.promptId, editing.prompts.get(card.promptId) ?? '');
