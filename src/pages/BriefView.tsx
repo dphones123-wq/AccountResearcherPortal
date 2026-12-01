@@ -12,6 +12,7 @@ import { ArrowLeft, FileText, X, ChevronDown, ExternalLink, Send, Trash2, Activi
 import { isMeaningfulFeedback } from '../lib/feedback';
 import { ClaimAuditBanner, useClaimAuditFindings } from '../components/ClaimAudit';
 import { SELLER } from '../lib/deployment';
+import { mergeExecutives } from '../lib/exec-deep-dive';
 // DOMPurify removed — CitedProse now renders React elements instead of innerHTML
 
 /* ------------------------------------------------------------------ */
@@ -3071,24 +3072,97 @@ function ContactsSection({ personas, hooksData, feedbackNode, market }: { person
 /*  Section: Key Executives                                            */
 /* ------------------------------------------------------------------ */
 
+const EXEC_QUOTES_SHOWN = 2;
+const EXEC_FORMAT_LABEL: Record<string, string> = {
+  podcast: 'Podcast', video: 'Video', talk: 'Talk', earnings_call: 'Earnings call', interview: 'Interview', article: 'Article',
+};
+
+function ExecChip({ children, accent }: { children: React.ReactNode; accent?: boolean }) {
+  return (
+    <span style={{
+      display: 'inline-block', padding: '1px 7px', borderRadius: 4, fontSize: 11, fontWeight: 500, lineHeight: '18px',
+      fontFamily: FONTS.sans, whiteSpace: 'nowrap', background: 'transparent',
+      border: `1px solid ${accent ? 'var(--accent)' : COLORS.border}`, color: accent ? COLORS.heading : COLORS.tertiary,
+    }}>{children}</span>
+  );
+}
+
+function ExecQuote({ q }: { q: any }) {
+  const date = q?.date ? String(q.date).slice(0, 10) : null;
+  const minute = Number.isInteger(q?.minute) ? ` · ~${q.minute} min` : '';
+  return (
+    <div style={{ padding: '10px 0', borderTop: `1px solid ${COLORS.borderLight}` }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+        {q?.theme && <ExecChip>{q.theme}</ExecChip>}
+        {q?.reason && <span style={{ fontSize: 13, color: COLORS.tertiary, fontFamily: FONTS.sans }}>{q.reason}</span>}
+      </div>
+      <div style={{ fontSize: 15, color: COLORS.body, lineHeight: 1.6, fontFamily: FONTS.sans, paddingLeft: 12, borderLeft: `2px solid ${COLORS.border}` }}>
+        &ldquo;{q?.quote}&rdquo;
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 6, fontSize: 12, color: COLORS.tertiary, fontFamily: FONTS.sans }}>
+        {date && <span>{date}</span>}
+        <span>{EXEC_FORMAT_LABEL[q?.format] || 'Source'}{minute}</span>
+        {q?.url && (
+          <a href={q.url} target="_blank" rel="noopener noreferrer" style={{ color: COLORS.secondary, display: 'inline-flex', alignItems: 'center', gap: 3, minWidth: 0, overflowWrap: 'anywhere' }}>
+            {q?.source || 'Source'} <ExternalLink size={11} />
+          </a>
+        )}
+        <ExecChip>{q?.verification === 'transcript' ? 'Transcript \u00B7 speaker inferred' : 'Quote verified in source'}</ExecChip>
+      </div>
+    </div>
+  );
+}
+
+function ExecDeepDive({ dive }: { dive: any }) {
+  const [open, setOpen] = useState(false);
+  const quotes: any[] = Array.isArray(dive?.quotes) ? dive.quotes : [];
+  const shown = open ? quotes : quotes.slice(0, EXEC_QUOTES_SHOWN);
+  const more = quotes.length - EXEC_QUOTES_SHOWN;
+  return (
+    <div style={{ marginTop: 8 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 4 }}>
+        {dive?.role && <ExecChip accent>{dive.role}</ExecChip>}
+        {dive?.match === 'closest' && dive?.role && <ExecChip>Closest to {dive.role}</ExecChip>}
+      </div>
+      {shown.map((q, i) => <ExecQuote key={i} q={q} />)}
+      {more > 0 && (
+        <button type="button" onClick={() => setOpen(o => !o)} style={{
+          background: 'transparent', border: 'none', padding: '6px 0', cursor: 'pointer',
+          fontSize: 13, color: COLORS.secondary, fontFamily: FONTS.sans,
+        }}>
+          {open ? 'Show fewer quotes' : `+ ${more} more relevant quote${more === 1 ? '' : 's'}`}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function KeyExecutivesSection({ pov, market }: { pov: any; market?: string | null }) {
-  const executives = pov?.executives || [];
-  console.log('[BriefView] executives:', executives.length);
-  if (executives.length === 0) return null;
+  const rows = mergeExecutives(pov);
+  if (rows.length === 0) return null;
   const L = getLabels(market);
+  const seller = pov?.exec_deep_dive?.seller;
 
   return (
-    <Section title={L.section_key_executives} accent={SECTION_ACCENTS.keyExecutives} count={`${executives.length} ${L.count_found}`} market={market}>
-      {executives.map((exec: any, i: number) => (
+    <Section title={L.section_key_executives} accent={SECTION_ACCENTS.keyExecutives} count={`${rows.length} ${L.count_found}`} market={market}>
+      {rows.map(({ exec, dive }, i) => (
         <DataRow
           key={i}
           accent={SECTION_ACCENTS.keyExecutives}
           title={exec?.name || 'Unknown'}
           subtitle={exec?.title}
         >
-          <div>{exec?.significance || exec?.relevance || exec?.description || '\u2014'}</div>
+          {(exec?.significance || exec?.relevance || exec?.description || !dive) && (
+            <div>{exec?.significance || exec?.relevance || exec?.description || '\u2014'}</div>
+          )}
+          {dive && <ExecDeepDive dive={dive} />}
         </DataRow>
       ))}
+      {seller && rows.some(r => r.dive) && (
+        <div style={{ fontSize: 12, color: COLORS.tertiary, fontFamily: FONTS.sans, padding: '10px 0 2px 17px' }}>
+          Public quotes from interviews, talks and podcasts, picked for {seller} relevance. Check each before using it.
+        </div>
+      )}
     </Section>
   );
 }
