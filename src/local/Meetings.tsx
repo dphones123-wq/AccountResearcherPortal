@@ -56,10 +56,10 @@ function ExecutivePicker({ company, website, value, onChange }: { company: strin
       event.preventDefault();
       if (!expanded) { setFiltering(false); setOpen(true); setActive(event.key === 'ArrowDown' ? 0 : suggestions.length - 1); }
       else if (matches.length) setActive(index => event.key === 'ArrowDown' ? (index + 1) % matches.length : (index <= 0 ? matches.length - 1 : index - 1));
-    } else if (event.key === 'Enter' && expanded) {
+    } else if (event.key === 'Enter') {
       event.preventDefault();
-      const selected = matches[active] ?? matches[0];
-      if (selected) choose(selected); else setOpen(false);
+      const selected = expanded ? matches[active] : undefined;
+      if (selected) choose(selected); else { setOpen(false); setActive(-1); }
     }
   }
   return <div className="meeting-field">
