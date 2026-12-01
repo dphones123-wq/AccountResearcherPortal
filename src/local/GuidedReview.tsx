@@ -131,11 +131,12 @@ export default function GuidedReview({ view, busy, act, approveAll, signOff, sig
       <div className="re-actions">
         <button type="button" disabled={busy || !summary.pending} onClick={() => void approveAll()}>Approve all unflagged</button>
         <button type="button" disabled={busy || !summary.groups[active]?.pending} onClick={() => void approveAll(active)}>Approve section</button>
-        <button type="button" className="re-primary" disabled={busy} onClick={() => setSigning(true)}>{signOffLabel}…</button>
+        <button type="button" className="re-primary" disabled={busy} onClick={() => { setConfirmed(false); setSigning(true); }}>{signOffLabel}…</button>
       </div>
     </div>
     <div className="gr-cards">
-      {shown.map(item => <Card key={`${item.id}:${item.hash}`} item={item} busy={busy} act={act} reviewer={reviewer} />)}
+      {/* Hidden rather than unmounted, so unfinished edits and comments survive switching tabs or filters. */}
+      {view.items.map(item => <div key={`${item.id}:${item.hash}`} hidden={!shown.includes(item)}><Card item={item} busy={busy} act={act} reviewer={reviewer} /></div>)}
       {!shown.length && <p className="gr-empty">{attention ? 'Nothing in this section needs attention.' : 'Nothing to review in this section.'}</p>}
     </div>
     {children}

@@ -103,3 +103,21 @@ test('needs-attention filter shows only flagged cards and a draft for another ve
   expect(screen.getByText(/This draft is for Acme; this app runs Figma/)).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Install profile' })).toHaveProperty('disabled', true);
 });
+
+test('unfinished edits survive switching tabs and each sign-off needs a fresh confirmation', async () => {
+  vi.stubGlobal('fetch', server().fetch);
+  renderDetail();
+  const design = await screen.findByRole('article', { name: 'Figma Design' });
+  fireEvent.click(within(design).getByRole('button', { name: 'Edit' }));
+  fireEvent.change(within(design).getByRole('textbox', { name: /Name/ }), { target: { value: 'Half typed' } });
+  fireEvent.click(screen.getByRole('tab', { name: /Proof points/ }));
+  fireEvent.click(screen.getByRole('tab', { name: /Products/ }));
+  expect(within(screen.getByRole('article', { name: 'Figma Design' })).getByRole('textbox', { name: /Name/ })).toHaveProperty('value', 'Half typed');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Sign off…' }));
+  const first = await screen.findByRole('dialog', { name: 'Sign off' });
+  fireEvent.click(within(first).getByRole('checkbox'));
+  fireEvent.click(within(first).getByRole('button', { name: 'Cancel' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Sign off…' }));
+  expect(within(await screen.findByRole('dialog', { name: 'Sign off' })).getByRole('checkbox')).toHaveProperty('checked', false);
+});
