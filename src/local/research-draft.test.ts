@@ -1,0 +1,21 @@
+import { describe, expect, it } from 'vitest';
+import type { ResearchConfig } from './api';
+import { rebaseDraft } from './research-draft';
+
+const config = (revision: number, prompt: string, profile: Record<string, unknown>): ResearchConfig => ({
+  revision, brainId: 'figma', vendorName: 'Figma', profile: profile as ResearchConfig['profile'],
+  prompts: [{ id: 'm1', name: 'M1', group: 'Core', defaultText: 'a', text: prompt }, { id: 'm2', name: 'M2', group: 'Core', defaultText: 'b', text: 'b' }],
+} as ResearchConfig);
+
+describe('rebaseDraft', () => {
+  it('keeps only edits made after proposing on top of the activated version', () => {
+    const old = config(1, 'a', { vendor: { name: 'Figma' }, icp: 'old' });
+    const proposed = JSON.stringify([{ vendor: { name: 'Figma' }, icp: 'proposed' }, { m1: 'proposed' }]);
+    const draft = { ...config(1, 'proposed', { vendor: { name: 'Figma' }, icp: 'proposed', platform: 'later' }), prompts: [{ ...old.prompts[0], text: 'proposed' }, { ...old.prompts[1], text: 'later' }] };
+    const activated = config(2, 'reviewer edit', { vendor: { name: 'Figma' }, icp: 'reviewer edit' });
+    const next = rebaseDraft(old, proposed, draft, activated);
+    expect(next.revision).toBe(2);
+    expect(next.prompts.map(p => p.text)).toEqual(['reviewer edit', 'later']);
+    expect(next.profile).toEqual({ vendor: { name: 'Figma' }, icp: 'reviewer edit', platform: 'later' });
+  });
+});

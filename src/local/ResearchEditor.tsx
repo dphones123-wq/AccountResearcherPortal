@@ -7,7 +7,7 @@ import {
   type ChangeReview, type ResearchConfig, type ResearchIssue, type ResearchVersion, type ReviewAction, type ReviewGroup, type VendorProfile,
 } from './api';
 import GuidedReview from './GuidedReview';
-import { cleanProfile, diffLines, promptEdits } from './research-draft';
+import { cleanProfile, diffLines, promptEdits, rebaseDraft } from './research-draft';
 import { Field, Fields, Panel } from './ProfileFields';
 import { ValidationIssues, array, mapping, rowTitle } from './profile-values';
 import './research-editor.css';
@@ -192,7 +192,7 @@ export default function ResearchEditor() {
   const approveAll = (group?: ReviewGroup) => reviewStep(() => approveAllChanges(group), r => setReview(r.review));
   const signOff = (by: string, confirm: boolean) => reviewStep(() => signOffChanges({ by, confirm }), ({ config }) => {
     setBase(config); setReview(null); setReviewing(false); setProposed('');
-    if (!unproposed) setDraft(config);
+    setDraft(unproposed && base && draft ? rebaseDraft(base, proposed, draft, config) : config);
     setNotice(`Signed off by ${by}. Version ${config.revision} is now active on this computer.${unproposed ? ' Edits you made after proposing are still in your draft; review them to activate them.' : ''}`);
   });
   const discard = () => reviewStep(() => discardChanges(), () => { setReview(null); setReviewing(false); setProposed(''); setNotice('Proposed changes discarded. Your draft edits are still here.'); });
