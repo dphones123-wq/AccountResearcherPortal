@@ -145,7 +145,10 @@ export default function ResearchEditor() {
   const profileChanged = base?.profile !== draft?.profile && JSON.stringify(base?.profile) !== JSON.stringify(draft?.profile);
   const dirty = profileChanged || Object.keys(edits).length > 0;
   // Edits already in the stored proposal are safe to leave; anything typed since is not.
-  const unproposed = dirty && JSON.stringify([profileChanged && draft?.profile, edits]) !== proposed;
+  const snapshot = JSON.stringify([profileChanged && draft?.profile, edits]);
+  const unproposed = dirty && snapshot !== proposed;
+  // After proposing, any difference from the proposal (even restoring the live version) is a later edit.
+  const later = proposed ? snapshot !== proposed : dirty;
   const blocker = useBlocker(({ currentLocation, nextLocation }) => unproposed && currentLocation.pathname !== nextLocation.pathname);
   useEffect(() => {
     if (!dirty) return;
@@ -192,8 +195,8 @@ export default function ResearchEditor() {
   const approveAll = (group?: ReviewGroup) => reviewStep(() => approveAllChanges(group), r => setReview(r.review));
   const signOff = (by: string, confirm: boolean) => reviewStep(() => signOffChanges({ by, confirm }), ({ config }) => {
     setBase(config); setReview(null); setReviewing(false); setProposed('');
-    setDraft(unproposed && base && draft ? rebaseDraft(base, proposed, draft, config) : config);
-    setNotice(`Signed off by ${by}. Version ${config.revision} is now active on this computer.${unproposed ? ' Edits you made after proposing are still in your draft; review them to activate them.' : ''}`);
+    setDraft(later && base && draft ? rebaseDraft(base, proposed, draft, config) : config);
+    setNotice(`Signed off by ${by}. Version ${config.revision} is now active on this computer.${later ? ' Edits you made after proposing are still in your draft; review them to activate them.' : ''}`);
   });
   const discard = () => reviewStep(() => discardChanges(), () => { setReview(null); setReviewing(false); setProposed(''); setNotice('Proposed changes discarded. Your draft edits are still here.'); });
   async function history() {
@@ -218,7 +221,8 @@ export default function ResearchEditor() {
     {!draft && <p role={error ? 'alert' : 'status'}>{error || 'Loading research configuration…'}</p>}
     {review && !reviewing && <div className="gr-banner" role="status"><span>{review.summary.total} proposed change{review.summary.total === 1 ? '' : 's'} waiting for review{review.stale ? ' (the saved version changed since; discard and propose again)' : ''}.</span>
       <div className="re-actions"><button type="button" className="re-primary" onClick={() => setReviewing(true)}>Open review</button><button type="button" disabled={busy} onClick={() => void discard()}>Discard</button></div></div>}
-    {review && reviewing && <>
+    {/* Stays mounted while editing so unfinished card edits and comments survive Back to editing. */}
+    {review && <div hidden={!reviewing}>
       <div className="re-row gr-toolbar"><h2>Review changes</h2><div className="re-actions">
         <button type="button" onClick={() => setReviewing(false)}>Back to editing</button>
         <button type="button" className="re-danger" disabled={busy} onClick={() => void discard()}>Discard proposal</button></div></div>
@@ -227,7 +231,7 @@ export default function ResearchEditor() {
       <GuidedReview view={review} busy={busy} act={act} approveAll={approveAll} signOff={signOff}
         signOffLabel="Sign off and activate" confirmLabel="I reviewed every change, flag and comment"
         signOffNote="Signing off saves these changes as a new version used by future briefs on this computer. Earlier versions stay in Version history." />
-    </>}
+    </div>}
     {base && draft && !reviewing && <div className="re-workspace">
       <nav aria-label="Editor sections" className="re-nav">
         {draft.profile ? <><div className="re-eyebrow">Vendor profile</div>{sections.map(([key, label]) =>
