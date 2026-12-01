@@ -40,3 +40,12 @@ test('renders evidence gaps, labeled hypotheses, citations and a download', asyn
   expect(screen.getByRole('link', { name: 'Company evidence' }).getAttribute('href')).toBe('https://example.com/news');
   expect(screen.getByRole('link', { name: 'Download brief' }).getAttribute('href')).toBe('/api/meetings/test-meeting/brief.md');
 });
+test('starts a blank new meeting after a successful submission', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => ({ ok: true, json: async () => url === '/api/meetings' && init?.method !== 'POST' ? { meetings: [record] } : record })));
+  mount(); await screen.findByRole('button', { name: 'Generate meeting brief' });
+  for (const [label, value] of [[/^Company$/, 'Monzo'], [/Company website/, 'monzo.com'], [/^Executive$/, 'Matej Pfajfar'], [/Meeting date and time/, '2099-01-01T12:00'], [/What do you want to learn/, 'Understand priorities']] as const) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.click(screen.getByRole('button', { name: 'Generate meeting brief' }));
+  await screen.findByRole('link', { name: 'Download brief' });
+  fireEvent.click(screen.getByRole('link', { name: 'New meeting' }));
+  for (const label of [/^Company$/, /Company website/, /^Executive$/, /Meeting date and time/, /What do you want to learn/]) expect(screen.getByLabelText(label)).toHaveProperty('value', '');
+});

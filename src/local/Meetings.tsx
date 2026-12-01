@@ -45,6 +45,7 @@ export default function Meetings({ ready }: { ready: boolean }) {
       const meetingAt = new Date(date);
       if (!Number.isFinite(+meetingAt) || meetingAt <= new Date()) throw new Error('Choose a future meeting date and time');
       const result = await createMeeting({ company, website, executive, meeting_at: meetingAt.toISOString(), objective });
+      setCompany(''); setWebsite(''); setExecutive(''); setDate(''); setObjective('');
       navigate(`/meetings/${result.id}`);
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not start meeting research'); }
     finally { setBusy(false); }
