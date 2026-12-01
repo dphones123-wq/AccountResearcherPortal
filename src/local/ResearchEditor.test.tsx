@@ -148,6 +148,57 @@ test('cards show removals until restored, filter to changes, and add rules in pl
   expect(screen.getAllByRole('article', { name: 'Hard rule' })[0].textContent).toContain('Live');
 });
 
+test('profile entries and references are readable without changing the IDs sent for review', async () => {
+  const config = { ...base, profile: {
+    ...base.profile,
+    problems: [
+      { id: 'slow_product_delivery', executive_objective: 'Ship faster', owners: ['CTO'], observable: ['Platform rebuild'] },
+      { id: 'governance_risk', executive_objective: 'Meet obligations' },
+    ],
+    urgency_drivers: [{ type: 'fixed_deadline', qualifies: 'Launch date', raises: ['slow_product_delivery'] }],
+    executive_outcomes: ['risk', 'revenue_growth'],
+    icp: { segments: [{ band: 'Enterprise', score_on: 'Complexity' }, { band: 'SMB', score_on: 'Product maturity' }] },
+  } };
+  const request = vi.fn(async (_path: string, init?: RequestInit) => ({
+    ok: !init?.method, json: async () => init?.method ? { error: 'Mock response' } : config,
+  }));
+  vi.stubGlobal('fetch', request);
+  renderEditor();
+  fireEvent.click(await screen.findByRole('tab', { name: 'Rules & ICP' }));
+  const problems = within(screen.getByRole('region', { name: 'Problems' }));
+  expect(problems.getAllByRole('article')).toHaveLength(2);
+  const slow = within(problems.getByRole('article', { name: 'Slow product delivery' }));
+  for (const text of ['Executive objective', 'Ship faster', 'Owners', 'CTO', 'What we look for', 'Platform rebuild']) {
+    expect(slow.getByText(text)).toBeTruthy();
+  }
+  expect(slow.queryByText('slow_product_delivery')).toBeNull();
+  const outcomes = within(screen.getByRole('article', { name: 'Executive outcomes' }));
+  expect(outcomes.getAllByRole('listitem').map(item => item.textContent)).toEqual(['Risk', 'Revenue growth']);
+  const icp = within(screen.getByRole('article', { name: 'ICP signals' }));
+  expect(icp.getAllByRole('listitem').map(item => item.textContent)).toEqual(['EnterpriseScore onComplexity', 'SMBScore onProduct maturity']);
+
+  fireEvent.click(problems.getByRole('button', { name: '+ Add problem' }));
+  expect(problems.getByRole('article', { name: 'New problem' })).toBeTruthy();
+  fireEvent.click(problems.getByRole('button', { name: 'Cancel' }));
+  fireEvent.click(within(problems.getByRole('article', { name: 'Governance risk' })).getByRole('button', { name: 'Remove' }));
+  fireEvent.click(within(problems.getByRole('article', { name: 'Governance risk' })).getByRole('button', { name: 'Restore' }));
+
+  const driver = within(screen.getByRole('article', { name: 'Fixed deadline' }));
+  expect(driver.getByText('Qualifies when')).toBeTruthy();
+  expect(driver.getByText('Slow product delivery')).toBeTruthy();
+  fireEvent.click(driver.getByRole('button', { name: 'Edit' }));
+  expect(driver.getByRole('button', { name: 'Slow product delivery' }).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(driver.getByRole('button', { name: 'Governance risk' }));
+  fireEvent.change(driver.getByRole('textbox', { name: 'Qualifies when' }), { target: { value: 'Confirmed launch date' } });
+  fireEvent.click(driver.getByRole('button', { name: 'Done' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
+  await screen.findByRole('alert');
+  const put = request.mock.calls.find(([, init]) => init?.method === 'PUT');
+  expect(JSON.parse(String(put?.[1]?.body)).profile).toEqual({
+    ...config.profile, urgency_drivers: [{ type: 'fixed_deadline', qualifies: 'Confirmed launch date', raises: ['slow_product_delivery', 'governance_risk'] }],
+  });
+});
+
 test('line diff preserves repeated and unchanged lines in order', () => {
   expect(diffLines('first\nrepeat\nthen\nrepeat', 'first\nthen\nrepeat\nadded')).toEqual([
     { kind: 'same', text: 'first' }, { kind: 'removed', text: 'repeat' },
