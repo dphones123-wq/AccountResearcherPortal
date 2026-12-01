@@ -51,21 +51,21 @@ export function diffLines(defaultText: string, text: string) {
 // edits and removals made during review do not come back as draft changes.
 type Entry = { id: string };
 const byId = (value: unknown): value is Entry[] => Array.isArray(value) && value.every(e => !!e && typeof e === 'object' && typeof (e as Entry).id === 'string');
-// A list with repeated ids is taken whole, so no entry is lost before validation reports the clash.
-const uniqueIds = (list: Entry[]) => { const ids = list.map(e => e.id).filter(Boolean); return new Set(ids).size === ids.length; };
-// Applies per-entry changes (by id) between two lists onto a third, leaving the other entries as they are there.
+// Walks the draft list in order: entries unchanged since proposing take the activated (reviewed) version,
+// or stay out if review dropped them; edited, new and repeated-id entries come from the draft. Entries
+// only the activated version has (e.g. a deletion review rejected) are kept unless the draft re-adds them.
 function mergeEntries(before: Entry[], now: Entry[], onto: Entry[]) {
   const was = new Map(before.map(e => [e.id, JSON.stringify(e)]));
-  // Edited entries replace theirs by id; new entries replace an entry with the same id, or are appended (blank ids always are).
-  const edited = new Map(now.filter(e => was.has(e.id) && was.get(e.id) !== JSON.stringify(e)).map(e => [e.id, e]));
-  const added = now.filter(e => !was.has(e.id));
-  const kept = new Set(now.map(e => e.id));
-  const out = onto.filter(e => !was.has(e.id) || kept.has(e.id)).map(e => edited.get(e.id) ?? e);
-  for (const e of edited.values()) if (!out.some(o => o.id === e.id)) out.push(e);
-  for (const e of added) {
-    const at = e.id ? out.findIndex(o => o.id === e.id) : -1;
-    if (at >= 0) out[at] = e; else out.push(e);
+  const reviewed = new Map(onto.map(e => [e.id, e]));
+  const seen = new Set<string>();
+  const out: Entry[] = [];
+  for (const e of now) {
+    const first = !!e.id && !seen.has(e.id);
+    seen.add(e.id);
+    if (first && was.get(e.id) === JSON.stringify(e)) { const r = reviewed.get(e.id); if (r) out.push(r); }
+    else out.push(e);
   }
+  for (const e of onto) if (!was.has(e.id) && !seen.has(e.id)) out.push(e);
   return out;
 }
 
@@ -82,7 +82,7 @@ export function rebaseDraft(old: ResearchConfig, proposed: string, draft: Resear
   for (const key of new Set([...Object.keys(before), ...Object.keys(now)])) {
     if (JSON.stringify(before[key]) === JSON.stringify(now[key])) continue;
     if (!(key in now)) delete profile[key];
-    else profile[key] = byId(before[key]) && byId(now[key]) && byId(profile[key]) && uniqueIds(now[key] as Entry[]) ? mergeEntries(before[key] as Entry[], now[key] as Entry[], profile[key] as Entry[]) : now[key];
+    else profile[key] = byId(before[key]) && byId(now[key]) && byId(profile[key]) ? mergeEntries(before[key] as Entry[], now[key] as Entry[], profile[key] as Entry[]) : now[key];
   }
   return { ...activated, prompts, profile: profile as ResearchConfig['profile'] };
 }

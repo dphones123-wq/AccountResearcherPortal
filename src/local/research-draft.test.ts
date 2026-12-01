@@ -54,4 +54,11 @@ describe('rebaseDraft', () => {
     const next = rebaseDraft(old, JSON.stringify([false, {}]), draft, config(2, 'a', { capabilities: [{ id: 'a' }, { id: 'b', n: 1 }] }));
     expect(next.profile).toEqual({ capabilities: [{ id: 'a' }, { id: 'b', n: 1 }, { id: 'b', n: 2 }] });
   });
+  it('keeps reviewer edits and removals for other entries when a draft id repeats', () => {
+    const old = config(1, 'a', { capabilities: [{ id: 'a', n: 1 }, { id: 'b', n: 1 }] });
+    const proposed = JSON.stringify([{ capabilities: [{ id: 'a', n: 2 }, { id: 'b', n: 1 }, { id: 'c', n: 1 }] }, {}]);
+    const draft = config(1, 'a', { capabilities: [{ id: 'a', n: 2 }, { id: 'b', n: 1 }, { id: 'c', n: 1 }, { id: 'b', n: 5 }] });
+    const activated = config(2, 'a', { capabilities: [{ id: 'a', n: 9 }, { id: 'b', n: 1 }] });
+    expect(rebaseDraft(old, proposed, draft, activated).profile).toEqual({ capabilities: [{ id: 'a', n: 9 }, { id: 'b', n: 1 }, { id: 'b', n: 5 }] });
+  });
 });
