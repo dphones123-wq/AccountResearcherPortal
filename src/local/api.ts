@@ -24,7 +24,7 @@ export interface LocalJob {
 
 export type ProfileValue = string | number | boolean | null | ProfileValue[] | VendorProfile;
 export interface VendorProfile { [key: string]: ProfileValue }
-export interface ResearchVersion { revision: number; savedAt: string | null }
+export interface ResearchVersion { revision: number; savedAt: string | null; reviewedBy?: string }
 export interface ResearchConfig extends ResearchVersion {
   brainId: string;
   vendorName: string;
@@ -61,7 +61,47 @@ export const createJob = (job: { company: string; url: string; language: string 
   call<LocalJob>('/api/jobs', { method: 'POST', body: JSON.stringify(job) });
 export const briefUrl = (id: string) => `/api/jobs/${encodeURIComponent(id)}/brief.pdf`;
 export const getResearchConfig = () => call<ResearchConfig>('/api/research-config');
-export const saveResearchConfig = (draft: { revision: number; profile?: VendorProfile; prompts: Record<string, string> }) =>
-  call<ResearchConfig>('/api/research-config', { method: 'PUT', body: JSON.stringify(draft) });
 export const getResearchHistory = () => call<{ versions: ResearchVersion[] }>('/api/research-config/versions');
 export const getResearchVersion = (revision: number) => call<ResearchConfig>(`/api/research-config/versions/${revision}`);
+
+// Guided review: proposed prompt/profile changes and onboarding drafts are reviewed item by item and
+// only take effect after a named sign-off (prospect-research src/guided-review.mjs).
+export type ReviewGroup = 'products' | 'proof' | 'personas' | 'rules' | 'prompts';
+export interface ReviewComment { id: string; by: string | null; at: string; text: string }
+export interface ReviewItem {
+  id: string; group: ReviewGroup; title: string; subtitle?: string; link?: string;
+  value: ProfileValue; current: ProfileValue; hash: string; flags: string[]; chips: string[];
+  removable: boolean; editable?: boolean; kind?: 'add' | 'change' | 'delete'; before?: ProfileValue;
+  defaultText?: string; path?: string;
+  review: { status: 'pending' | 'approved' | 'removed'; edited?: ProfileValue; comments: ReviewComment[]; changed?: boolean };
+}
+export interface ReviewSummary {
+  groups: Partial<Record<ReviewGroup, { total: number; pending: number; approved: number; removed: number }>>;
+  pending: number; flagged: number; comments: number; edited: number; removed: number; total: number;
+  issues: ResearchIssue[]; blockers: string[]; ready: boolean;
+}
+export interface ReviewSignoff { by: string; at: string; approved: number; edited: number; removed: number; flagged: number; comments: number }
+export interface ReviewView { items: ReviewItem[]; summary: ReviewSummary; signoff: ReviewSignoff | null; updatedAt: string | null }
+export interface ChangeReview extends ReviewView { baseRevision: number; stale: boolean; createdAt: string }
+export interface OnboardingReview extends ReviewView { id: string; vendorName: string; vendorUrl?: string; installTarget: string | null; installable: boolean }
+export interface OnboardingDraft { id: string; vendorName: string; generatedAt: string; total: number; pending: number; flagged: number; signoff: ReviewSignoff | null }
+export type ReviewActionName = 'approve' | 'pending' | 'remove' | 'restore' | 'edit' | 'edit_approve' | 'revert' | 'comment' | 'delete_comment';
+export interface ReviewAction { id: string; action: ReviewActionName; value?: ProfileValue; text?: string; by?: string }
+export interface SignOff { by: string; confirm: boolean }
+
+const post = <T>(path: string, body: unknown) => call<T>(path, { method: 'POST', body: JSON.stringify(body) });
+export const getChangeReview = () => call<{ review: ChangeReview | null }>('/api/research-config/review');
+export const proposeChanges = (draft: { revision: number; profile?: VendorProfile; prompts: Record<string, string> }) =>
+  call<{ review: ChangeReview }>('/api/research-config/review', { method: 'PUT', body: JSON.stringify(draft) });
+export const discardChanges = () => call<{ review: null }>('/api/research-config/review', { method: 'DELETE', body: '{}' });
+export const changeReviewAction = (action: ReviewAction) => post<{ review: ChangeReview }>('/api/research-config/review/action', action);
+export const approveAllChanges = (group?: ReviewGroup) => post<{ review: ChangeReview }>('/api/research-config/review/approve-all', { group });
+export const signOffChanges = (signoff: SignOff) => post<{ config: ResearchConfig }>('/api/research-config/review/signoff', signoff);
+
+const draftPath = (id: string) => `/api/onboarding/${encodeURIComponent(id)}`;
+export const listOnboarding = () => call<{ drafts: OnboardingDraft[] }>('/api/onboarding');
+export const getOnboarding = (id: string) => call<OnboardingReview>(draftPath(id));
+export const onboardingAction = (id: string, action: ReviewAction) => post<OnboardingReview>(`${draftPath(id)}/action`, action);
+export const approveAllOnboarding = (id: string, group?: ReviewGroup) => post<OnboardingReview>(`${draftPath(id)}/approve-all`, { group });
+export const signOffOnboarding = (id: string, signoff: SignOff) => post<OnboardingReview>(`${draftPath(id)}/signoff`, signoff);
+export const installOnboarding = (id: string) => post<{ config: ResearchConfig }>(`${draftPath(id)}/install`, {});
