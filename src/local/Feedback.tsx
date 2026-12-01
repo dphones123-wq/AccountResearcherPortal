@@ -3,7 +3,7 @@ import usePageTitle from '../hooks/usePageTitle';
 import { getFeedbackStatus, sendFeedback, type FeedbackAttachment, type FeedbackStatus } from './api';
 import './feedback.css';
 
-const LIMIT = 5 * 1024 * 1024;
+const LIMIT = 5_000_000;
 const FILE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
 
 function readAttachment(file: File): Promise<FeedbackAttachment> {
