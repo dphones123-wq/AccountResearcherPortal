@@ -286,9 +286,9 @@ function Card({ card, profile, open, start, done, cancel, issues, disabled }: {
 
 export interface Focus { issue: ResearchIssue; seq: number }
 
-export default function ConfigCards({ base, draft, setProfile, setPrompt, issues, focus, disabled }: {
+export default function ConfigCards({ base, draft, setProfile, setPrompt, issues, focus, disabled, loaded }: {
   base: ResearchConfig; draft: ResearchConfig; setProfile: (profile: VendorProfile) => void; setPrompt: (id: string, text: string) => void;
-  issues: ResearchIssue[]; focus: Focus | null; disabled: boolean;
+  issues: ResearchIssue[]; focus: Focus | null; disabled: boolean; loaded: number;
 }) {
   const { cards, adds } = useMemo(() => buildCards(base, draft, setProfile, setPrompt), [base, draft, setProfile, setPrompt]);
   const groups = (Object.keys(groupLabels) as ReviewGroup[]).filter(group => cards.some(card => card.group === group) || adds[group]);
@@ -306,6 +306,8 @@ export default function ConfigCards({ base, draft, setProfile, setPrompt, issues
     else if (editing?.profile) setProfile(editing.profile);
     setOpen(null);
   };
+  // A version loaded into the draft replaces what the open card's snapshot was taken from.
+  useEffect(() => setEditing(null), [loaded]);
   useEffect(() => {
     const card = focus && cards.find(entry => covers(entry, focus.issue));
     if (card) { setTab(card.group); setChangedOnly(false); setOpen(card.key); }

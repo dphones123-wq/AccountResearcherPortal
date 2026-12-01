@@ -293,3 +293,20 @@ test('undoing an edit to the rule after a deleted one restores that rule, not th
   expect(rules.find(rule => rule.textContent?.includes('Never quote prices'))?.textContent).toContain('Will be removed');
 });
 
+test('loading a version while a card is open closes it, so Cancel cannot overwrite the loaded version', async () => {
+  if (!HTMLDialogElement.prototype.showModal) HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  const live = { ...base, revision: 2, profile: { ...base.profile, capabilities: [{ id: 'a', name: 'Alpha' }] } };
+  const older = { ...live, revision: 1, profile: { ...live.profile, capabilities: [{ id: 'a', name: 'Alpha v1' }] } };
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => ({ ok: true, json: async () =>
+    path === '/api/research-config/versions' ? { versions: [{ revision: 2, savedAt: null }, { revision: 1, savedAt: null }] }
+      : path === '/api/research-config/versions/1' ? older : live })));
+  renderEditor();
+  fireEvent.click(within(await screen.findByRole('article', { name: 'Alpha' })).getByRole('button', { name: 'Edit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Version history' }));
+  fireEvent.click((await screen.findAllByRole('button', { name: 'Restore as draft' }))[1]);
+  const loaded = await screen.findByRole('article', { name: 'Alpha v1' });
+  expect(screen.queryByRole('textbox', { name: 'Product name' })).toBeNull();
+  expect(within(loaded).queryByRole('button', { name: 'Cancel' })).toBeNull();
+  expect(within(loaded).getByRole('button', { name: 'Edit' })).toHaveProperty('disabled', false);
+});
+
