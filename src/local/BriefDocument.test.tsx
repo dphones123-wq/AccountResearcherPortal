@@ -174,7 +174,8 @@ test('renders Research Deep Dive markdown links, SOURCE tags, and [n] citations 
     distilled_intel: [
       '## 1. COMPANY SNAPSHOT',
       '- **Revenue:** Grew 48% to £1.2B ([Monzo FY2026](https://www.monzo.com/annual-report-2026?utm_source=openai)).',
-      '- **Funding:** Raised £500M ([Monzo FY2026](https://monzo.com/annual-report-2026/), [TechCrunch](https://techcrunch.com/2026/05/14/monzo-expansion/)).',
+      '- **Funding:** Raised £500M ([Monzo FY2026](https://monzo.com/annual-report-2026/#financials), [TechCrunch](https://techcrunch.com/2026/05/14/monzo-expansion/)).',
+      '- **Risks:** Noted regulatory focus ([Monzo FY2026 Risks](https://monzo.com/annual-report-2026/#risks)).',
       '- **AI:** Launched assistant ([Finextra](https://www.finextra.com/newsarticle/45102/monzo-ai-insights)).',
       '- **Background:** Regulated UK bank [Wikipedia](https://en.wikipedia.org/wiki/Monzo_(bank)).',
       '- **Legacy:** Inline source tag [SOURCE: https://techcrunch.com/2026/05/14/monzo-expansion/] and marker [1].',
@@ -191,19 +192,25 @@ test('renders Research Deep Dive markdown links, SOURCE tags, and [n] citations 
 
   // Numbered badges match sources_used (1, 2) and assign deterministic sequential numbers (3, 4) to extra URLs
   const badges = [...view.container.querySelectorAll('sup [role="button"]')];
-  expect(badges.map(b => b.textContent)).toEqual(['1', '1', '2', '3', '4', '2', '1']);
+  expect(badges.map(b => b.textContent)).toEqual(['1', '1', '2', '1', '3', '4', '2', '1']);
 
-  // Clicking badge 1 opens the CitationTooltip for Monzo FY2026 Annual Report
+  // Clicking badge 1 (no fragment) opens the CitationTooltip for Monzo FY2026 Annual Report
   fireEvent.click(badges[0]);
   expect(screen.getByText('Monzo FY2026 Annual Report')).toBeTruthy();
   expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://monzo.com/annual-report-2026/');
 
-  // Clicking badge 3 opens the CitationTooltip populated from intel_sources metadata
+  // Distinct #fragments on the same cited page keep the same citation number but open their own section
+  fireEvent.click(badges[1]);
+  expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://monzo.com/annual-report-2026/#financials');
   fireEvent.click(badges[3]);
+  expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://monzo.com/annual-report-2026/#risks');
+
+  // Clicking badge 3 opens the CitationTooltip populated from intel_sources metadata
+  fireEvent.click(badges[4]);
   expect(screen.getByText('Finextra: Monzo AI assistant')).toBeTruthy();
   expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://www.finextra.com/newsarticle/45102/monzo-ai-insights');
 
   // Clicking badge 4 (balanced-paren Wikipedia URL) preserves the full URL
-  fireEvent.click(badges[4]);
+  fireEvent.click(badges[5]);
   expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://en.wikipedia.org/wiki/Monzo_(bank)');
 });

@@ -719,10 +719,28 @@ function buildDeepDiveCitations(
     }
   }
 
+  const withLinkFragment = (existing: ResolvedCitation, rawUrl: string): ResolvedCitation => {
+    try {
+      const incoming = new URL(rawUrl);
+      const baseUrl = typeof existing.src === 'string' ? existing.src : (existing.src?.url || '');
+      if (!baseUrl) return existing;
+      const target = new URL(baseUrl);
+      if (target.hash === incoming.hash) return existing;
+      target.hash = incoming.hash;
+      const updatedUrl = target.toString();
+      return {
+        n: existing.n,
+        src: typeof existing.src === 'string' ? updatedUrl : { ...existing.src, url: updatedUrl },
+      };
+    } catch {
+      return existing;
+    }
+  };
+
   const registerUrl = (rawUrl: string, label?: string): ResolvedCitation => {
     const key = normalizeCitationUrl(rawUrl);
     const existing = urlMap.get(key);
-    if (existing) return existing;
+    if (existing) return withLinkFragment(existing, rawUrl);
     const meta = intelMetaMap.get(key);
     let hostname = rawUrl;
     try { hostname = new URL(rawUrl).hostname.replace(/^www\./, ''); } catch {}
