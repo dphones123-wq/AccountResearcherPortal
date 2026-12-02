@@ -5,13 +5,12 @@
   <title>M4S Research</title>
   <script>
     // GitHub Pages SPA redirect fix
-    // Captures the full path after /AccountResearcherPortal and redirects to
-    // index.html with the path encoded as a ?path= query param
-    var path = window.location.pathname.replace('/AccountResearcherPortal', '') || '/';
+    // Redirects to index.html with the original path and query encoded.
+    var path = window.location.pathname;
     var search = window.location.search;
     var hash = window.location.hash;
     window.location.replace(
-      '/AccountResearcherPortal/?path=' + encodeURIComponent(path + search) + hash
+      '/AccountResearcherPortal/?path=' + encodeURIComponent(path + search) + '&__pages_redirect=1' + hash
     );
   </script>
 </head>

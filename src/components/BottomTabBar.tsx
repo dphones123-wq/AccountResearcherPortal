@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { Send, FileText, LayoutGrid, Users, Settings } from 'lucide-react';
 
 const tabs = [
-  { path: '/submit', label: 'Submit', icon: Send },
+  { path: '/submit', label: 'Desktop App', icon: Send },
   { path: '/my-briefs', label: 'Briefs', icon: FileText },
   { path: '/territory', label: 'Territory', icon: LayoutGrid },
   { path: '/team-view', label: 'Team', icon: Users, role: 'manager' as const },

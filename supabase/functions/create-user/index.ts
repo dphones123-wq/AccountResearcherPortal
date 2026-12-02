@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { corsHeaders } from '../_shared/cors.ts'
+import { corsHeaders, portalOrigin } from '../_shared/cors.ts'
 
 const json = (body: Record<string, unknown>, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -56,7 +56,7 @@ Deno.serve(async (req) => {
         data: {
           name: name || email.split('@')[0],
         },
-        redirectTo: 'https://dbarrett-art.github.io/AccountResearcherPortal/',
+        redirectTo: `${portalOrigin}/AccountResearcherPortal/`,
       }
     )
 

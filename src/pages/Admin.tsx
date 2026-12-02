@@ -8,7 +8,7 @@ import TableSkeleton from '../components/TableSkeleton';
 import usePageTitle from '../hooks/usePageTitle';
 import useWindowWidth from '../hooks/useWindowWidth';
 import { useNavigate } from 'react-router-dom';
-import { Users, Activity, Heart, BarChart3, ExternalLink, Cpu, FileText, X, RefreshCw, Trash2, UserPlus, Check, RotateCcw, Link, MessageSquare, Download, Mail, Eye, UserCheck } from 'lucide-react';
+import { Users, Activity, Heart, BarChart3, ExternalLink, Cpu, FileText, X, RefreshCw, Trash2, UserPlus, Check, Link, MessageSquare, Download, Mail, Eye, UserCheck } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { getDomainCheck, setDomainCheck, DOMAIN_CHECK_DEFAULT } from '../lib/preview-settings';
 import { DEPLOYMENT, SELLER } from '../lib/deployment';
@@ -648,60 +648,10 @@ function RunMonitorTab() {
   const [logData, setLogData] = useState<LogData | null>(null);
   const [logsLoading, setLogsLoading] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
-  const [rerunConfirm, setRerunConfirm] = useState<string | null>(null);
-  const [rerunning, setRerunning] = useState<string | null>(null);
-  const [retrying, setRetrying] = useState<string | null>(null);
   const [progressMap, setProgressMap] = useState<Record<string, { step: number; total: number; module: string | null; pct: number }>>({});
   const [queueState, setQueueState] = useState<QueueState | null>(null);
   const [reassigning, setReassigning] = useState<string | null>(null);
   const [monitorUsers, setMonitorUsers] = useState<{ id: string; name: string; email: string }[]>([]);
-
-  const handleRerun = async (run: RunRow) => {
-    if (!session || !run.url) return;
-    setRerunning(run.id);
-    try {
-      const res = await workerFetch('/submit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          company: run.company,
-          url: run.url,
-          include_contacts: true,
-          market: run.market || 'auto',
-          fresh: true,
-        }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: 'Re-run failed' }));
-        alert(err.error || 'Re-run failed');
-      }
-      setRerunConfirm(null);
-    } catch (err: any) {
-      alert('Re-run failed: ' + err.message);
-    } finally {
-      setRerunning(null);
-    }
-  };
-
-  const handleRetry = async (run: RunRow) => {
-    if (!session) return;
-    setRetrying(run.id);
-    try {
-      const res = await workerFetch('/retry', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ run_id: run.id }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: 'Retry failed' }));
-        alert(err.error || 'Retry failed');
-      }
-    } catch (err: any) {
-      alert('Retry failed: ' + err.message);
-    } finally {
-      setRetrying(null);
-    }
-  };
 
 
   const handleDelete = async (runId: string) => {
@@ -1056,42 +1006,6 @@ function RunMonitorTab() {
                           <Eye size={13} />
                         </button>
                       )}
-                      {r.status === 'complete' && r.url && (
-                        <>
-                          <button
-                            onClick={() => setRerunConfirm(r.id)}
-                            title="Re-run with fresh data"
-                            disabled={rerunning === r.id}
-                            style={{
-                              background: 'transparent', border: 'none',
-                              color: 'var(--text-tertiary)', cursor: 'pointer',
-                              padding: 4, borderRadius: 4, transition: '80ms',
-                              opacity: rerunning === r.id ? 0.4 : 1,
-                            }}
-                            onMouseEnter={e => (e.currentTarget.style.color = 'var(--accent)')}
-                            onMouseLeave={e => (e.currentTarget.style.color = 'var(--text-tertiary)')}
-                          >
-                            <RotateCcw size={13} />
-                          </button>
-                        </>
-                      )}
-                      {r.status === 'failed' && (
-                        <button
-                          onClick={() => handleRetry(r)}
-                          title="Retry failed run (no credit cost)"
-                          disabled={retrying === r.id}
-                          style={{
-                            background: 'transparent', border: 'none',
-                            color: 'var(--text-tertiary)', cursor: 'pointer',
-                            padding: 4, borderRadius: 4, transition: '80ms',
-                            opacity: retrying === r.id ? 0.4 : 1,
-                          }}
-                          onMouseEnter={e => (e.currentTarget.style.color = 'var(--accent)')}
-                          onMouseLeave={e => (e.currentTarget.style.color = 'var(--text-tertiary)')}
-                        >
-                          <RotateCcw size={13} style={retrying === r.id ? { animation: 'spin 1s linear infinite' } : undefined} />
-                        </button>
-                      )}
                       <div data-reassign-dropdown style={{ position: 'relative', display: 'inline-block' }}>
                         <button
                           onClick={() => setReassigning(reassigning === r.id ? null : r.id)}
@@ -1306,53 +1220,6 @@ function RunMonitorTab() {
           </div>
         </div>
       )}
-
-      {/* Re-run confirmation modal */}
-      {rerunConfirm && (() => {
-        const run = runs.find(r => r.id === rerunConfirm);
-        return (
-          <div style={{
-            position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            zIndex: 300,
-          }} onClick={() => setRerunConfirm(null)}>
-            <div onClick={e => e.stopPropagation()} style={{
-              background: 'var(--bg-surface)', border: '1px solid var(--border)',
-              borderRadius: 8, padding: 24, width: 360,
-            }}>
-              <div style={{ fontWeight: 500, marginBottom: 8 }}>Re-run with fresh data?</div>
-              <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 20, lineHeight: 1.5 }}>
-                This will re-run the pipeline for <strong>{run?.company}</strong> without using cached data. This uses 1 credit.
-              </div>
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                <button
-                  onClick={() => setRerunConfirm(null)}
-                  style={{
-                    background: 'transparent', border: '1px solid var(--border-strong)',
-                    color: 'var(--text-secondary)', padding: '6px 14px',
-                    fontSize: 13, borderRadius: 6, cursor: 'pointer',
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={() => run && handleRerun(run)}
-                  disabled={rerunning === rerunConfirm}
-                  style={{
-                    background: 'var(--accent)', border: 'none',
-                    color: '#fff', padding: '6px 14px',
-                    fontSize: 13, borderRadius: 6, cursor: 'pointer',
-                    fontWeight: 500,
-                    opacity: rerunning === rerunConfirm ? 0.4 : 1,
-                  }}
-                >
-                  {rerunning === rerunConfirm ? 'Submitting...' : 'Re-run'}
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
     </>
   );
 }

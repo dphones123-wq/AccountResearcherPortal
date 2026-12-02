@@ -2,12 +2,12 @@ import { useState, useEffect } from 'react';
 import { resolveWhitespaceTotal } from '../lib/whitespace-total';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { supabase, workerFetch } from '../lib/supabase';
+import { supabase } from '../lib/supabase';
 import Layout from '../components/Layout';
 import TableSkeleton from '../components/TableSkeleton';
 import usePageTitle from '../hooks/usePageTitle';
 import useWindowWidth from '../hooks/useWindowWidth';
-import { Target, Eye, Map as MapIcon, Clock, ChevronUp, ChevronDown, RotateCcw, Users, Filter, Send } from 'lucide-react';
+import { Target, Eye, Map as MapIcon, Clock, ChevronUp, ChevronDown, Users, Filter } from 'lucide-react';
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -92,7 +92,7 @@ function formatWhitespace(value: number | null): string {
 
 export default function Territory() {
   usePageTitle('Territory');
-  const { userProfile, session } = useAuth();
+  const { userProfile } = useAuth();
   const navigate = useNavigate();
   const isMobile = useWindowWidth() <= 768;
 
@@ -112,10 +112,6 @@ export default function Territory() {
   // Admin: user filter
   const [userFilter, setUserFilter] = useState<string>('all');
   const [allUsers, setAllUsers] = useState<{ id: string; email: string }[]>([]);
-
-  // Re-run state
-  const [rerunConfirm, setRerunConfirm] = useState<string | null>(null);
-  const [rerunning, setRerunning] = useState<string | null>(null);
 
   // Mobile filter sheet
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
@@ -285,37 +281,6 @@ export default function Territory() {
   }
 
   /* ---------------------------------------------------------------- */
-  /*  Re-run handler                                                   */
-  /* ---------------------------------------------------------------- */
-
-  async function handleRerun(row: TerritoryRow) {
-    if (!session || !row.url) return;
-    setRerunning(row.run_id);
-    try {
-      const res = await workerFetch('/submit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          company: row.company,
-          url: row.url,
-          include_contacts: true,
-          market: 'auto',
-          fresh: true,
-        }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: 'Re-run failed' }));
-        alert(err.error || 'Re-run failed');
-      }
-      setRerunConfirm(null);
-    } catch (err: any) {
-      alert('Re-run failed: ' + err.message);
-    } finally {
-      setRerunning(null);
-    }
-  }
-
-  /* ---------------------------------------------------------------- */
   /*  Summary stats                                                    */
   /* ---------------------------------------------------------------- */
 
@@ -336,25 +301,11 @@ export default function Territory() {
     cursor: 'pointer', userSelect: 'none',
   };
 
-  function SortIcon({ col }: { col: SortKey }) {
+  function renderSortIcon(col: SortKey) {
     if (sortKey !== col) return <ChevronUp size={12} style={{ opacity: 0.2, marginLeft: 2 }} />;
     return sortDir === 'asc'
       ? <ChevronUp size={12} style={{ marginLeft: 2, color: 'var(--accent)' }} />
       : <ChevronDown size={12} style={{ marginLeft: 2, color: 'var(--accent)' }} />;
-  }
-
-  function FilterChip({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
-    return (
-      <button onClick={onClick} style={{
-        fontSize: 11, fontWeight: 500, padding: '3px 10px', borderRadius: 4,
-        border: active ? '1px solid var(--accent)' : '1px solid var(--border)',
-        background: active ? 'rgba(94,106,210,0.12)' : 'transparent',
-        color: active ? 'var(--accent)' : 'var(--text-secondary)',
-        cursor: 'pointer', transition: 'all 100ms',
-      }}>
-        {label}
-      </button>
-    );
   }
 
   const hasActiveFilters = icpFilter !== 'all' || freshnessFilter !== 'all' || contactFilter !== 'all' || userFilter !== 'all';
@@ -396,20 +347,6 @@ export default function Territory() {
         <div style={{ textAlign: 'center', padding: '80px 0' }}>
           <MapIcon size={32} style={{ color: 'var(--text-tertiary)', marginBottom: 12 }} />
           <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--text-secondary)', marginBottom: 4 }}>No briefs yet</div>
-          <div style={{ fontSize: 13, color: 'var(--text-tertiary)', marginBottom: 16 }}>Submit your first research request to build your territory.</div>
-          <button
-            onClick={() => navigate('/submit')}
-            style={{
-              display: 'inline-flex', alignItems: 'center', gap: 6,
-              background: 'var(--accent)', color: '#fff', padding: '6px 14px',
-              fontSize: 13, fontWeight: 500, borderRadius: 6, border: 'none',
-              cursor: 'pointer', transition: 'background 120ms',
-            }}
-            onMouseEnter={e => (e.currentTarget.style.background = 'var(--accent-hover)')}
-            onMouseLeave={e => (e.currentTarget.style.background = 'var(--accent)')}
-          >
-            <Send size={13} /> Submit request
-          </button>
         </div>
       ) : (
         <>
@@ -556,22 +493,22 @@ export default function Territory() {
                     <thead>
                       <tr style={{ background: 'var(--bg-surface)', borderBottom: '1px solid var(--border)' }}>
                         <th style={thStyle} onClick={() => toggleSort('company')}>
-                          Company <SortIcon col="company" />
+                          Company {renderSortIcon('company')}
                         </th>
                         <th style={{ ...thStyle, textAlign: 'center' }} onClick={() => toggleSort('icp_score')}>
-                          ICP Score <SortIcon col="icp_score" />
+                          ICP Score {renderSortIcon('icp_score')}
                         </th>
                         <th style={{ ...thStyle, textAlign: 'center' }} onClick={() => toggleSort('trigger_count')}>
-                          Triggers <SortIcon col="trigger_count" />
+                          Triggers {renderSortIcon('trigger_count')}
                         </th>
                         <th style={{ ...thStyle, textAlign: 'center' }} onClick={() => toggleSort('contact_count')}>
-                          Contacts <SortIcon col="contact_count" />
+                          Contacts {renderSortIcon('contact_count')}
                         </th>
                         <th style={{ ...thStyle, textAlign: 'right', width: 100 }} onClick={() => toggleSort('whitespace')}>
-                          Whitespace <SortIcon col="whitespace" />
+                          Whitespace {renderSortIcon('whitespace')}
                         </th>
                         <th style={thStyle} onClick={() => toggleSort('age')}>
-                          Age <SortIcon col="age" />
+                          Age {renderSortIcon('age')}
                         </th>
                         {teamView && isAdmin && <th style={{ ...thStyle, cursor: 'default' }}>User</th>}
                         <th style={{ ...thStyle, textAlign: 'center', cursor: 'default', width: 80 }}>Actions</th>
@@ -662,23 +599,6 @@ export default function Territory() {
                                   <Eye size={14} />
                                 </button>
                                 )}
-                                {row.url && (
-                                  <button
-                                    onClick={() => setRerunConfirm(row.run_id)}
-                                    title="Re-run with fresh data"
-                                    disabled={rerunning === row.run_id}
-                                    style={{
-                                      background: 'transparent', border: 'none',
-                                      color: 'var(--text-tertiary)', cursor: 'pointer',
-                                      padding: 4, borderRadius: 4,
-                                      opacity: rerunning === row.run_id ? 0.4 : 1,
-                                    }}
-                                    onMouseEnter={e => (e.currentTarget.style.color = 'var(--accent)')}
-                                    onMouseLeave={e => (e.currentTarget.style.color = 'var(--text-tertiary)')}
-                                  >
-                                    <RotateCcw size={13} />
-                                  </button>
-                                )}
                               </div>
                             </td>
                           </tr>
@@ -750,53 +670,6 @@ export default function Territory() {
           </div>
         </div>
       )}
-
-      {/* Re-run confirmation modal */}
-      {rerunConfirm && (() => {
-        const row = rows.find(r => r.run_id === rerunConfirm);
-        if (!row) return null;
-        return (
-          <div style={{
-            position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 300,
-          }} onClick={() => setRerunConfirm(null)}>
-            <div onClick={e => e.stopPropagation()} style={{
-              background: 'var(--bg-surface)', border: '1px solid var(--border)',
-              borderRadius: 8, padding: 24, width: 360,
-            }}>
-              <div style={{ fontWeight: 500, marginBottom: 8 }}>Re-run with fresh data?</div>
-              <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 20, lineHeight: 1.5 }}>
-                This will re-run the pipeline for <strong>{row.company}</strong> without using cached data. This uses 1 credit.
-              </div>
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                <button
-                  onClick={() => setRerunConfirm(null)}
-                  style={{
-                    background: 'transparent', border: '1px solid var(--border-strong)',
-                    color: 'var(--text-secondary)', padding: '6px 14px',
-                    fontSize: 13, borderRadius: 6, cursor: 'pointer',
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={() => handleRerun(row)}
-                  disabled={rerunning === rerunConfirm}
-                  style={{
-                    background: 'var(--accent)', border: 'none',
-                    color: '#fff', padding: '6px 14px',
-                    fontSize: 13, borderRadius: 6, cursor: 'pointer',
-                    fontWeight: 500,
-                    opacity: rerunning === rerunConfirm ? 0.4 : 1,
-                  }}
-                >
-                  {rerunning === rerunConfirm ? 'Submitting...' : 'Re-run'}
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
     </Layout>
   );
 }
@@ -804,6 +677,20 @@ export default function Territory() {
 /* ------------------------------------------------------------------ */
 /*  Summary card sub-component                                         */
 /* ------------------------------------------------------------------ */
+
+function FilterChip({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+  return (
+    <button onClick={onClick} style={{
+      fontSize: 11, fontWeight: 500, padding: '3px 10px', borderRadius: 4,
+      border: active ? '1px solid var(--accent)' : '1px solid var(--border)',
+      background: active ? 'rgba(94,106,210,0.12)' : 'transparent',
+      color: active ? 'var(--accent)' : 'var(--text-secondary)',
+      cursor: 'pointer', transition: 'all 100ms',
+    }}>
+      {label}
+    </button>
+  );
+}
 
 function SummaryCard({ label, value, color }: { label: string; value: number; color: string }) {
   return (
