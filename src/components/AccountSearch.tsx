@@ -1975,7 +1975,8 @@ export default function AccountSearch({
               {allowNewProspect && (
                 <button
                   type="button"
-                  onMouseDown={(e) => { e.preventDefault(); startNewProspect(results!.query); }}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => startNewProspect(results!.query)}
                   style={{
                     marginTop: 10,
                     background: 'transparent',
