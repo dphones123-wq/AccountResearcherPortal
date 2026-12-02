@@ -130,6 +130,18 @@ function IcpBadge({ score }: { score: string | null }) {
   );
 }
 
+function RunFailureReason({ status, error_message }: Pick<Run, 'status' | 'error_message'>) {
+  if (status !== 'failed' || !error_message) return null;
+  return (
+    <p style={{
+      margin: '4px 0 8px', fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5,
+      maxWidth: '30ch', overflowWrap: 'anywhere',
+    }}>
+      {error_message}
+    </p>
+  );
+}
+
 export default function MyBriefs() {
   usePageTitle('My Briefs');
   const { session, userProfile } = useAuth();
@@ -400,7 +412,6 @@ export default function MyBriefs() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                   <StatusBadge
                     status={run.status}
-                    failureReason={run.error_message}
                     progress={queueProgress(run.queued_at, queueMap[run.id]?.estimated_wait_minutes ?? null)}
                   />
                   <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>
@@ -416,6 +427,8 @@ export default function MyBriefs() {
                     </span>
                   )}
                 </div>
+
+                <RunFailureReason status={run.status} error_message={run.error_message} />
 
                 {/* Progress bar if running */}
                 {run.status === 'running' && progressMap[run.id] && (
@@ -499,7 +512,6 @@ export default function MyBriefs() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <StatusBadge
                           status={run.status}
-                          failureReason={run.error_message}
                           progress={queueProgress(run.queued_at, queueMap[run.id]?.estimated_wait_minutes ?? null)}
                         />
                         {run.status === 'queued' && run.queued_at && (
@@ -511,6 +523,7 @@ export default function MyBriefs() {
                           </span>
                         )}
                       </div>
+                      <RunFailureReason status={run.status} error_message={run.error_message} />
                       {run.status === 'running' && progressMap[run.id] && (
                         <div style={{ marginTop: 6, minWidth: 140 }}>
                           <ProgressBar {...progressMap[run.id]} />

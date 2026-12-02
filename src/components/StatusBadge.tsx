@@ -32,7 +32,6 @@ const labels: Record<Status, string> = {
 
 interface Props {
   status: Status;
-  failureReason?: string | null;
   /**
    * 0–1, how much of the estimated wait a queued run has served. Fills the badge
    * from the left, so a run that has been waiting looks like it is getting
@@ -54,7 +53,7 @@ interface Props {
  * `.pulse-wait` in index.css) and can carry a fill toward its estimated wait.
  * Distinct from running, and clearly not stopped.
  */
-export default function StatusBadge({ status, failureReason, progress }: Props) {
+export default function StatusBadge({ status, progress }: Props) {
   const s = statusStyles[status] || statusStyles.queued;
   const fill = status === 'queued' && progress != null
     ? Math.max(0, Math.min(1, progress))
@@ -62,7 +61,6 @@ export default function StatusBadge({ status, failureReason, progress }: Props) 
 
   return (
     <span
-      title={status === 'failed' && failureReason ? failureReason : undefined}
       style={{
         position: 'relative',
         display: 'inline-flex',
