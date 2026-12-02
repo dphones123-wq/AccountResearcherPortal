@@ -2,7 +2,7 @@
 // Built with VITE_LOCAL_MODE=1 and served by prospect-research/local/server.mjs.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { Send, FileText, Settings, Sun, Moon, RefreshCw, ExternalLink, Check, Eye, MessageSquare } from 'lucide-react';
+import { Send, FileText, Settings, Sun, Moon, RefreshCw, Check, Eye, MessageSquare } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import Banner from '../components/Banner';
 import StatusBadge from '../components/StatusBadge';
@@ -10,10 +10,11 @@ import usePageTitle from '../hooks/usePageTitle';
 import useWindowWidth from '../hooks/useWindowWidth';
 import ResearchEditor from './ResearchEditor';
 import Feedback from './Feedback';
+import BriefDocument from './BriefDocument';
 import { OnboardingDetail, OnboardingList } from './OnboardingReview';
 import { LANGUAGE_OPTIONS, detectLanguageFromUrl } from '../lib/language-detect';
 import {
-  getSetup, saveKeys, listJobs, getJob, createJob, briefUrl,
+  getSetup, saveKeys, listJobs, getJob, createJob, briefUrl, supportsFeedback,
   type SetupStatus, type LocalJob, type KeyName,
 } from './api';
 
@@ -180,7 +181,7 @@ function TutorialPage() {
   );
 }
 
-function LocalLayout({ children }: { children: React.ReactNode }) {
+function LocalLayout({ children, feedbackAvailable }: { children: React.ReactNode; feedbackAvailable: boolean }) {
   const { theme, toggle } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
@@ -192,7 +193,7 @@ function LocalLayout({ children }: { children: React.ReactNode }) {
     color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
     background: active ? 'var(--bg-elevated)' : 'transparent',
   });
-  const items = NAV.map(item => {
+  const items = NAV.filter(item => item.path !== '/feedback' || feedbackAvailable).map(item => {
     const Icon = item.icon;
     const active = location.pathname.startsWith(item.path);
     return (
@@ -467,13 +468,16 @@ function BriefPage() {
   usePageTitle(job?.company ?? 'Brief');
 
   useEffect(() => {
+    let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
+    setJob(null); setError(null);
     const load = () => getJob(id).then(j => {
+      if (cancelled) return;
       setJob(j); setError(null);
       if (j.status === 'queued' || j.status === 'running') timer = setTimeout(load, 4000);
-    }).catch(e => setError(e.message));
+    }).catch(e => { if (!cancelled) setError(e.message); });
     load();
-    return () => clearTimeout(timer);
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [id]);
 
   if (error) return <Banner type="error">{error}</Banner>;
@@ -481,8 +485,9 @@ function BriefPage() {
   const done = job.status === 'complete';
   return (
     <div style={{ maxWidth: 1100 }}>
-      <div style={headerStyle}>
-        <div>
+      <button onClick={() => navigate('/briefs')} style={{ ...ghostButton, marginBottom: 16 }}>Back to briefs</button>
+      <div style={{ ...headerStyle, flexWrap: 'wrap', gap: 12 }}>
+        <div style={{ minWidth: 0, flex: '1 1 240px', overflowWrap: 'anywhere' }}>
           <h1 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>{job.company}</h1>
           <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 4 }}>
             {job.url.replace(/^https?:\/\//, '')} · started {when(job.started_at ?? job.created_at)}
@@ -491,7 +496,7 @@ function BriefPage() {
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <StatusBadge status={job.status} />
-          {done && <a href={briefUrl(job.id)} target="_blank" rel="noreferrer" style={ghostButton}><ExternalLink size={12} />Open PDF</a>}
+          {done && <a href={briefUrl(job.id, true)} download style={ghostButton}><FileText size={12} />Download PDF</a>}
         </div>
       </div>
       {job.status === 'failed' && (
@@ -501,7 +506,7 @@ function BriefPage() {
         </Banner>
       )}
       {done ? (
-        <iframe title={`${job.company} brief`} src={briefUrl(job.id)} style={{ width: '100%', height: '80vh', border: '1px solid var(--border)', borderRadius: 8, background: 'var(--bg-surface)' }} />
+        <BriefDocument key={job.id} id={job.id} />
       ) : (
         <>
           {job.status !== 'failed' && (
@@ -525,7 +530,14 @@ function BriefPage() {
 export default function LocalApp() {
   const [setup, setSetup] = useState<SetupStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [feedbackAvailable, setFeedbackAvailable] = useState<boolean | null>(null);
   useEffect(() => { getSetup().then(setSetup).catch(e => setError(e.message)); }, []);
+  useEffect(() => {
+    let cancelled = false;
+    // A rebuilt portal can also run on older local servers without Feedback.
+    supportsFeedback().then(supported => { if (!cancelled) setFeedbackAvailable(supported); });
+    return () => { cancelled = true; };
+  }, []);
 
   if (error) {
     return (
@@ -536,14 +548,14 @@ export default function LocalApp() {
   }
   if (!setup) return null;
   return (
-    <LocalLayout>
+    <LocalLayout feedbackAvailable={feedbackAvailable === true}>
       <Routes>
         <Route path="/setup" element={<SetupPage onSaved={setSetup} />} />
         <Route path="/setup/research" element={<ResearchEditor />} />
         <Route path="/setup/onboarding" element={<OnboardingList />} />
         <Route path="/setup/onboarding/:id" element={<OnboardingDetail />} />
         <Route path="/tutorial" element={<TutorialPage />} />
-        <Route path="/feedback" element={<Feedback />} />
+        <Route path="/feedback" element={feedbackAvailable === null ? null : feedbackAvailable ? <Feedback /> : <Navigate to="/briefs" replace />} />
         <Route path="/submit" element={<SubmitPage ready={setup.ready} />} />
         <Route path="/briefs" element={<BriefsPage />} />
         <Route path="/briefs/:id" element={<BriefPage />} />
