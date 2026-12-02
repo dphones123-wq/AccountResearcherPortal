@@ -57,6 +57,25 @@ test('keeps PDF-only history and failed brief loads readable rather than showing
   expect(await screen.findByText(/Cannot read saved brief data/)).toBeTruthy();
 });
 
+test.each([['€4.969B', '€4.969B'], [null, null], [undefined, '€4.487B']])(
+  'uses the PDF revenue headline %s in both desktop tiles, with legacy fallback only when omitted',
+  async (revenue_headline, expected) => {
+    const pov_json = {
+      ...data.pov_json,
+      company: 'Spotify',
+      about: {
+        how_they_make_money: 'Spotify posted revenue of €4.487B in the prior period. In the latest quarter it reported total revenue of €4.969B.',
+      },
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ brief: { ...data, pov_json, revenue_headline } }) })));
+    render(<BriefDocument id="job-123" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'About' }));
+    expect(screen.queryAllByText(/^revenue$/i)).toHaveLength(expected ? 2 : 0);
+    if (expected) expect(screen.getAllByText(expected)).toHaveLength(2);
+    if (revenue_headline !== undefined) expect(screen.queryAllByText('€4.487B')).toHaveLength(0);
+  },
+);
+
 test('shows the installed snapshot date and measured ARR in the desktop whitespace section', async () => {
   const pov_json = {
     ...data.pov_json,
