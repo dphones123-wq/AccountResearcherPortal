@@ -23,7 +23,7 @@ test('first-run Setup shows the free brief allowance alongside the API key field
   render(<MemoryRouter initialEntries={['/']}><LocalApp /></MemoryRouter>);
 
   const allowance = await screen.findByRole('region', { name: 'Free tiers cover about 23 briefs a month' });
-  const keyForm = screen.getByLabelText('OpenAI Required').closest('form');
+  const keyForm = screen.getByLabelText(/OpenAI/).closest('form');
   expect(keyForm?.contains(allowance)).toBe(true);
   expect(within(allowance).getByText(/requires a card on file/)).toBeTruthy();
   expect(within(allowance).getByText(/\$10\/month covers about 43 briefs/)).toBeTruthy();
