@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import Banner from '../components/Banner';
+import DecommissionNotice from '../components/DecommissionNotice';
 import usePageTitle from '../hooks/usePageTitle';
 import { DEPLOYMENT, SELLER, isAllowedEmail } from '../lib/deployment';
 
@@ -15,7 +16,7 @@ export default function Login() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (!loading && session) navigate('/submit', { replace: true });
+    if (!loading && session) navigate('/my-briefs', { replace: true });
   }, [session, loading, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -33,7 +34,7 @@ export default function Login() {
     const { error } = await supabase.auth.signInWithOtp({
       email,
       options: {
-        emailRedirectTo: 'https://dbarrett-art.github.io/AccountResearcherPortal',
+        emailRedirectTo: 'https://dphones123-wq.github.io/AccountResearcherPortal/',
       },
     });
     setSending(false);
@@ -63,6 +64,7 @@ export default function Login() {
 
         <div style={{ height: 1, background: 'var(--border)', margin: '24px 0' }} />
 
+        <DecommissionNotice signedIn={false} />
         <form onSubmit={handleSubmit}>
           <label style={{ display: 'block', fontSize: 14, fontWeight: 500, marginBottom: 6 }}>
             Email

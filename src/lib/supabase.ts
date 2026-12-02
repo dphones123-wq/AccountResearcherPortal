@@ -13,6 +13,13 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
  */
 const WORKER_BASE = import.meta.env.VITE_WORKER_BASE || 'https://go.accountresearch.workers.dev';
 
+export class WorkerAuthenticationError extends Error {
+  constructor() {
+    super('Not authenticated');
+    this.name = 'WorkerAuthenticationError';
+  }
+}
+
 /**
  * Fetch wrapper for Worker API calls that always uses a fresh Supabase JWT.
  * Checks token expiry and refreshes if needed before each request.
@@ -31,7 +38,7 @@ export async function workerFetch(
   }
 
   if (!session?.access_token) {
-    throw new Error('Not authenticated');
+    throw new WorkerAuthenticationError();
   }
   const headers = new Headers(init?.headers);
   headers.set('Authorization', `Bearer ${session.access_token}`);
