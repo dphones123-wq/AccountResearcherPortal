@@ -240,3 +240,25 @@ test('extractSnippet does not leak unrelated text when a markdown link follows a
   // The tooltip container should not include the unrelated later paragraph
   expect(link.closest('div')?.textContent).not.toContain('about something else entirely');
 });
+
+test('unresolved [n] markers in Deep Dive do not bind to generated URL citation numbers', async () => {
+  const pov_json = {
+    company: 'Monzo',
+    sources_used: [
+      { citation_number: 1, source: 'Monzo Report', url: 'https://monzo.com/report' },
+    ],
+    distilled_intel: [
+      '## 1. SNAPSHOT',
+      '- **AI:** Launched assistant ([Finextra](https://www.finextra.com/newsarticle/45102/monzo-ai-insights)).',
+      '- **Claim:** Unresolved numeric marker [2] should stay unlinked.',
+    ].join('\n'),
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ brief: { ...data, pov_json } }) })));
+  const view = render(<BriefDocument id="job-unresolved-num" />);
+  fireEvent.click(await screen.findByRole('button', { name: /Research Deep Dive/ }));
+
+  // Only the Finextra markdown link becomes a clickable badge; the raw [2] stays a plain <sup>[2]</sup>
+  const clickableBadges = [...view.container.querySelectorAll('sup [role="button"]')];
+  expect(clickableBadges.map(b => b.textContent)).toEqual(['2']);
+  expect(view.container.textContent).toContain('[2]');
+});

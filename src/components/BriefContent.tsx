@@ -755,7 +755,6 @@ function buildDeepDiveCitations(
     };
     const entry = { n, src };
     urlMap.set(key, entry);
-    numMap.set(n, src);
     return entry;
   };
 
