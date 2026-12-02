@@ -34,7 +34,7 @@ export default function Login() {
     const { error } = await supabase.auth.signInWithOtp({
       email,
       options: {
-        emailRedirectTo: 'https://dbarrett-art.github.io/AccountResearcherPortal',
+        emailRedirectTo: 'https://dphones123-wq.github.io/AccountResearcherPortal/',
       },
     });
     setSending(false);
