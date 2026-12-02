@@ -8,13 +8,14 @@ afterEach(() => vi.unstubAllGlobals());
 
 test('submits a local snapshot account only after its ranked domain is confirmed', async () => {
   const candidate = {
-    account_id: '0013u00001GP1HQAA1', name: 'Northstar Design Systems', website: 'https://northstar.example',
-    domains: ['design.northstar.example', 'northstar.example'], match: 'name_exact', rank_tier: 1,
+    account_id: '0013u00001GP1HQAA1', name: 'Northstar Design Systems', website: 'https://northstar.no',
+    domains: ['design.northstar.no', 'northstar.no'], match: 'name_exact', rank_tier: 1,
   };
   const fetcher = vi.fn(async (path: string, _init?: RequestInit) => ({
     ok: true, json: async () => path.startsWith('/api/account-search')
       ? { candidates: [candidate], count: 1, no_match: false, interpreted_as: { kind: 'name', apex: null } }
-      : path === '/api/jobs' ? { id: 'demo-job' } : { ready: true },
+      : path === '/api/domain-check' ? { verdict: 'passes', description: 'Design software company' }
+      : path === '/api/jobs' ? { id: 'demo-job', company: candidate.name } : { ready: true, domain_check: true },
   }));
   vi.stubGlobal('fetch', fetcher);
   render(<MemoryRouter initialEntries={['/submit']}><LocalApp /></MemoryRouter>);
@@ -22,15 +23,20 @@ test('submits a local snapshot account only after its ranked domain is confirmed
   fireEvent.mouseDown(await screen.findByRole('option', { name: /Northstar Design Systems/ }));
   const submit = screen.getByRole('button', { name: 'Run Research' }) as HTMLButtonElement;
   expect(submit.disabled).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm northstar.example' }));
+  expect(screen.queryByRole('button', { name: 'Use Norwegian' })).toBeNull();
+  await waitFor(() => expect(fetcher.mock.calls.some(([path]) => path === '/api/domain-check')).toBe(true));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm northstar.no' }));
   expect(submit.disabled).toBe(false);
+  expect((screen.getByLabelText('Language') as HTMLSelectElement).value).toBe('en');
+  fireEvent.click(await screen.findByRole('button', { name: 'Use Norwegian' }));
   fireEvent.click(submit);
   await waitFor(() => expect(fetcher.mock.calls.some(([path, init]) => path === '/api/jobs' && init?.method === 'POST')).toBe(true));
   const posted = fetcher.mock.calls.find(([path, init]) => path === '/api/jobs' && init?.method === 'POST');
   expect(JSON.parse(String(posted?.[1]?.body))).toEqual({
-    company: candidate.name, url: 'northstar.example', language: 'auto',
+    company: candidate.name, url: 'https://northstar.no', language: 'norwegian',
     account_id: candidate.account_id, domain_confirmed: true,
   });
+  expect(await screen.findByText(`Research request submitted for ${candidate.name}.`)).toBeTruthy();
 });
 
 test('first-run Setup shows the free brief allowance alongside the API key fields', async () => {

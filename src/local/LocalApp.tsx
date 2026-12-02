@@ -13,7 +13,11 @@ import ResearchEditor from './ResearchEditor';
 import Feedback from './Feedback';
 import BriefDocument from './BriefDocument';
 import { OnboardingDetail, OnboardingList } from './OnboardingReview';
-import { LANGUAGE_OPTIONS, detectLanguageFromUrl } from '../lib/language-detect';
+import { confirmedDomain } from '../lib/submission';
+import {
+  LANGUAGE_OPTIONS, LANGUAGE_LABEL, initialLanguageState, nextLanguageState,
+  overrideLanguage, acceptSuggestion, declineSuggestion,
+} from '../lib/language-detect';
 import {
   getSetup, saveKeys, listJobs, getJob, createJob, briefUrl, supportsFeedback, searchLocalAccounts,
   type SetupStatus, type LocalJob, type KeyName,
@@ -372,33 +376,49 @@ function SetupPage({ onSaved }: { onSaved: (s: SetupStatus) => void }) {
   );
 }
 
-function SubmitPage({ ready }: { ready: boolean }) {
+function SubmitPage({ ready, domainCheck }: { ready: boolean; domainCheck: boolean }) {
   usePageTitle('New brief');
   const navigate = useNavigate();
   const [selection, setSelection] = useState<AccountSelection | null>(null);
-  const [language, setLanguage] = useState('auto');
+  const [language, setLanguage] = useState(() => initialLanguageState(null));
+  const [submittedJob, setSubmittedJob] = useState<LocalJob | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const detected = selection?.domain ? detectLanguageFromUrl(`https://${selection.domain}`) : null;
-  const enabled = ready && !!selection?.domain && (selection.kind === 'new_prospect' || selection.domain_confirmed) && !submitting;
+  const confirmed = confirmedDomain(selection);
+  useEffect(() => { setLanguage(prev => nextLanguageState(prev, confirmed) ?? prev); }, [confirmed]);
+  const suggested = language.detected ? LANGUAGE_LABEL[language.detected] : null;
+  const enabled = ready && !!confirmed && !submitting;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!enabled || !selection?.domain) return;
+    if (!enabled || !selection || !confirmed) return;
     setSubmitting(true); setError(null);
     try {
       const job = await createJob({
-        company: selection.name, url: selection.domain, language,
+        company: selection.name, url: `https://${confirmed}`,
+        language: LANGUAGE_LABEL[language.code].toLowerCase(),
         ...(selection.kind === 'whitespace_account'
           ? { account_id: selection.account_id, domain_confirmed: selection.domain_confirmed }
           : {}),
       });
-      navigate(`/briefs/${job.id}`);
+      setSubmittedJob(job);
     } catch (err) {
       setError((err as Error).message);
-      setSubmitting(false);
-    }
+    } finally { setSubmitting(false); }
   }
+
+  if (submittedJob) return (
+    <div style={{ maxWidth: 560 }}>
+      <Banner type="success">Research request submitted for {submittedJob.company}.</Banner>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 16 }}>
+        <button style={primaryButton(true)} onClick={() => navigate(`/briefs/${submittedJob.id}`)}>View brief</button>
+        <button style={ghostButton} onClick={() => navigate('/briefs')}>View briefs</button>
+        <button style={ghostButton} onClick={() => { setSelection(null); setLanguage(initialLanguageState(null)); setSubmittedJob(null); }}>
+          Start another brief
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <div style={{ maxWidth: 560 }}>
@@ -411,15 +431,32 @@ function SubmitPage({ ready }: { ready: boolean }) {
       {error && <Banner type="error" style={{ marginBottom: 16 }}>{error}</Banner>}
       <form onSubmit={submit}>
         <div style={{ marginBottom: 16 }}>
-          <AccountSearch value={selection} onChange={setSelection} allowNewProspect domainCheck={false}
+          <AccountSearch value={selection} onChange={setSelection} label="Company" autoFocus allowNewProspect domainCheck={domainCheck}
             disabled={submitting} fetcher={searchLocalAccounts} />
         </div>
         <div style={{ marginBottom: 16 }}>
           <label htmlFor="language" style={labelStyle}>Language</label>
-          <select id="language" value={language} onChange={e => setLanguage(e.target.value)} style={inputStyle}>
-            <option value="auto">{detected && detected !== 'english' ? `From the website (${detected[0].toUpperCase()}${detected.slice(1)})` : 'From the website'}</option>
-            {LANGUAGE_OPTIONS.map(l => <option key={l.code} value={l.label.toLowerCase()}>{l.flag} {l.label}</option>)}
+          <select id="language" value={language.code} onChange={e => setLanguage(prev => overrideLanguage(prev, e.target.value))}
+            disabled={submitting} style={inputStyle}>
+            {LANGUAGE_OPTIONS.map(l => <option key={l.code} value={l.code}>{l.flag} {l.label}</option>)}
           </select>
+          {language.decision === 'pending' && suggested ? (
+            <Banner type="warning" style={{ marginTop: 8 }}>
+              <strong>{language.forDomain}</strong> suggests <strong>{suggested}</strong>.
+              The research and the finished brief would both be in {suggested}, not English.
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                <button type="button" style={primaryButton(true)} onClick={() => setLanguage(acceptSuggestion)}>Use {suggested}</button>
+                <button type="button" style={ghostButton} onClick={() => setLanguage(declineSuggestion)}>Keep English</button>
+              </div>
+            </Banner>
+          ) : (
+            <p style={hintStyle}>
+              {language.decision === 'accepted' ? `From ${language.forDomain} — change it here if that is wrong`
+                : language.decision === 'declined' ? `Staying in English — ${language.forDomain} suggested ${suggested}`
+                : confirmed ? `${confirmed} does not suggest a language — change this if the brief should not be in English`
+                : 'Confirm a domain above and we will suggest a language if the domain implies one'}
+            </p>
+          )}
         </div>
         <p style={{ ...hintStyle, marginBottom: 16 }}>
           Whitespace uses the snapshot shipped with this installer. If no account is selected, Figma usage is unknown.
@@ -580,7 +617,7 @@ export default function LocalApp() {
         <Route path="/setup/onboarding/:id" element={<OnboardingDetail />} />
         <Route path="/tutorial" element={<TutorialPage />} />
         <Route path="/feedback" element={feedbackAvailable === null ? null : feedbackAvailable ? <Feedback /> : <Navigate to="/briefs" replace />} />
-        <Route path="/submit" element={<SubmitPage ready={setup.ready} />} />
+        <Route path="/submit" element={<SubmitPage ready={setup.ready} domainCheck={setup.domain_check === true} />} />
         <Route path="/briefs" element={<BriefsPage />} />
         <Route path="/briefs/:id" element={<BriefPage />} />
         <Route path="*" element={<Navigate to={setup.ready ? '/submit' : '/setup'} replace />} />
