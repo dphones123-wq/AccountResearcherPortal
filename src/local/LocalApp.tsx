@@ -12,6 +12,7 @@ import useWindowWidth from '../hooks/useWindowWidth';
 import ResearchEditor from './ResearchEditor';
 import Feedback from './Feedback';
 import BriefDocument from './BriefDocument';
+import TutorialPage, { LEGACY_TUTORIAL_VIDEO } from './TutorialPage';
 import { confirmedDomain } from '../lib/submission';
 import {
   LANGUAGE_OPTIONS, LANGUAGE_LABEL, initialLanguageState, nextLanguageState,
@@ -180,23 +181,6 @@ const NAV = [
   { path: '/feedback', label: 'Feedback', icon: MessageSquare },
 ];
 
-const TUTORIAL_VIDEO = `${import.meta.env.BASE_URL}tutorial/guided-review.mp4`;
-
-function TutorialPage() {
-  usePageTitle('Tutorial');
-  return (
-    <div style={{ maxWidth: 960 }}>
-      <div style={headerStyle}><h1 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>Tutorial: reviewing what Account Researcher knows</h1></div>
-      <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 16px', lineHeight: 1.6 }}>
-        A short narrated walkthrough of editing prompts and rules, reviewing the changes, and signing them off before they reach a brief.
-      </p>
-      <video controls preload="metadata" src={TUTORIAL_VIDEO} style={{ width: '100%', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg-surface)' }}>
-        Your browser can't play this video.
-      </video>
-    </div>
-  );
-}
-
 function LocalLayout({ children, feedbackAvailable }: { children: React.ReactNode; feedbackAvailable: boolean }) {
   const { theme, toggle } = useTheme();
   const location = useLocation();
@@ -304,7 +288,7 @@ function SetupPage({ onSaved }: { onSaved: (s: SetupStatus) => void }) {
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 12px' }}>See how to edit prompts and rules and review the changes before they go live.</p>
         <button type="button" style={ghostButton} aria-expanded={watching} onClick={() => setWatching(on => !on)}><Eye size={14} />{watching ? 'Hide tutorial' : 'Watch tutorial'}</button>
         {/* Plays here rather than navigating, so keys typed below are not lost. */}
-        {watching && <video controls autoPlay preload="metadata" src={TUTORIAL_VIDEO} style={{ display: 'block', width: '100%', marginTop: 12, borderRadius: 8, border: '1px solid var(--border)' }}>Your browser can't play this video.</video>}
+        {watching && <video controls autoPlay preload="metadata" src={LEGACY_TUTORIAL_VIDEO} style={{ display: 'block', width: '100%', marginTop: 12, borderRadius: 8, border: '1px solid var(--border)' }}>Your browser can&apos;t play this video.</video>}
       </section>
       {status && (
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 20, lineHeight: 1.6 }}>

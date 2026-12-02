@@ -30,6 +30,7 @@ it('replaces the hosted submit route with desktop and historical brief options',
   expect(screen.getByText(/being decommissioned/)).toBeTruthy();
   expect(screen.getByRole('button', { name: /download the desktop app/i })).toBeTruthy();
   expect(screen.getByRole('link', { name: /view my historical briefs/i }).getAttribute('href')).toBe('/my-briefs');
+  expect(screen.getByRole('link', { name: /watch tutorials/i }).getAttribute('href')).toBe('https://go.accountresearch.workers.dev/tutorials');
   expect(screen.queryByRole('textbox')).toBeNull();
   expect(workerFetch).not.toHaveBeenCalled();
 });
