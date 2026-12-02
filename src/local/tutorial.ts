@@ -39,8 +39,8 @@ export interface TranscriptBlock {
 }
 
 const SAFE_SEGMENT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const TIMESTAMP_PREFIX_RE = /^\[?(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\]?\s*(?:[-–—]\s*)?/;
-const TIMESTAMP_ONLY_RE = /^\[?(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\]?$/;
+const TIMESTAMP_PREFIX_RE = /^\[?(\d{1,2}):(\d{2})(?::(\d{2}))?(\.\d+)?\]?\s*(?:[-–—]\s*)?/;
+const TIMESTAMP_ONLY_RE = /^\[?(\d{1,2}):(\d{2})(?::(\d{2}))?(\.\d+)?\]?$/;
 
 export function isSafeSegment(value: unknown): value is string {
   return typeof value === 'string' && SAFE_SEGMENT_RE.test(value) && !value.includes('..');
@@ -144,10 +144,12 @@ function parseTimestampMatch(match: RegExpExecArray): { seconds: number; timesta
   const a = Number(match[1]);
   const b = Number(match[2]);
   const c = match[3] !== undefined ? Number(match[3]) : null;
-  const seconds = c !== null ? a * 3600 + b * 60 + c : a * 60 + b;
+  const frac = match[4] !== undefined ? Number(match[4]) : 0;
+  const wholeSeconds = c !== null ? a * 3600 + b * 60 + c : a * 60 + b;
+  const seconds = wholeSeconds + frac;
   const timestampLabel = c !== null && a > 0
     ? `${a}:${String(b).padStart(2, '0')}:${String(c).padStart(2, '0')}`
-    : formatDuration(seconds);
+    : formatDuration(wholeSeconds);
   return { seconds, timestampLabel };
 }
 

@@ -82,11 +82,11 @@ test('parseTutorialManifest sorts chapters and rejects unsafe asset paths', () =
   })).toBeNull();
 });
 
-test('parseTranscriptBlocks extracts headings, paragraphs, items, and timestamps', () => {
+test('parseTranscriptBlocks extracts headings, paragraphs, items, and fractional timestamps', () => {
   const blocks = parseTranscriptBlocks('# Intro\n\n## 00:01:01.900\n\nStart here.\n\n- [01:30] Check Opal.');
   expect(blocks).toEqual([
     { kind: 'heading', text: 'Intro' },
-    { kind: 'paragraph', text: 'Start here.', seconds: 61, timestampLabel: '1:01' },
+    { kind: 'paragraph', text: 'Start here.', seconds: 61.9, timestampLabel: '1:01' },
     { kind: 'item', text: 'Check Opal.', seconds: 90, timestampLabel: '1:30' },
   ]);
 });
