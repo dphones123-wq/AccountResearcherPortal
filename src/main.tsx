@@ -5,19 +5,16 @@ import { AuthProvider } from './context/AuthContext'
 import { ThemeProvider } from './context/ThemeContext'
 import { StatusProvider } from './context/StatusContext'
 import ErrorBoundary from './components/ErrorBoundary'
+import { pagesRedirectTarget } from './lib/pages-redirect'
 import './index.css'
 import App from './App'
 
 // GitHub Pages SPA routing fix
-// When 404.html redirects here with ?path=..., restore the correct URL
+// When 404.html redirects here, restore the correct URL
 // before React Router initialises so it sees the right path
-const redirectPath = new URLSearchParams(window.location.search).get('path');
+const redirectPath = pagesRedirectTarget(window.location);
 if (redirectPath) {
-  window.history.replaceState(
-    null,
-    '',
-    '/AccountResearcherPortal' + decodeURIComponent(redirectPath)
-  );
+  window.history.replaceState(null, '', redirectPath);
 }
 
 createRoot(document.getElementById('root')!).render(
