@@ -79,7 +79,7 @@ export default function TutorialPage() {
   const [manifest, setManifest] = useState<TutorialManifest | null>(null);
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'fallback'>('loading');
   const [activeId, setActiveId] = useState<string>('');
-  const [captionsOn, setCaptionsOn] = useState(true);
+  const [captionsOn, setCaptionsOn] = useState(false);
   const [transcriptOpen, setTranscriptOpen] = useState(true);
   const [query, setQuery] = useState('');
   const [transcripts, setTranscripts] = useState<Record<string, TranscriptBlock[]>>({});
@@ -365,7 +365,6 @@ export default function TutorialPage() {
             src={captionsUrl}
             srcLang="en"
             label="English"
-            default
           />
           Your browser can&apos;t play this video.
         </video>
@@ -559,6 +558,12 @@ export default function TutorialPage() {
           </>
         )}
       </section>
+
+      {manifest.disclosures && manifest.disclosures.length > 0 && (
+        <p style={{ fontSize: 11, color: 'var(--text-tertiary)', margin: '12px 0 0', lineHeight: 1.5 }}>
+          {manifest.disclosures.join(' · ')}
+        </p>
+      )}
     </div>
   );
 }

@@ -83,10 +83,10 @@ test('parseTutorialManifest sorts chapters and rejects unsafe asset paths', () =
 });
 
 test('parseTranscriptBlocks extracts headings, paragraphs, items, and timestamps', () => {
-  const blocks = parseTranscriptBlocks('# Intro\n\n[01:05] Start here.\n\n- [01:30] Check Opal.');
+  const blocks = parseTranscriptBlocks('# Intro\n\n## 00:01:01.900\n\nStart here.\n\n- [01:30] Check Opal.');
   expect(blocks).toEqual([
     { kind: 'heading', text: 'Intro' },
-    { kind: 'paragraph', text: 'Start here.', seconds: 65, timestampLabel: '1:05' },
+    { kind: 'paragraph', text: 'Start here.', seconds: 61, timestampLabel: '1:01' },
     { kind: 'item', text: 'Check Opal.', seconds: 90, timestampLabel: '1:30' },
   ]);
 });
@@ -149,11 +149,12 @@ test('TutorialPage renders four ordered chapters, one player with captions, and 
   expect(container.querySelectorAll('video')).toHaveLength(1);
   expect(chapterButtons[2].getAttribute('aria-pressed')).toBe('true');
 
-  // Captions toggle works
-  const captionsToggle = screen.getByRole('button', { name: 'Captions on' });
-  expect(captionsToggle.getAttribute('aria-pressed')).toBe('true');
+  // Optional VTT track is off by default (burned-in captions already present) and toggleable
+  expect(container.querySelector('track')?.hasAttribute('default')).toBe(false);
+  const captionsToggle = screen.getByRole('button', { name: 'Captions off' });
+  expect(captionsToggle.getAttribute('aria-pressed')).toBe('false');
   fireEvent.click(captionsToggle);
-  expect(screen.getByRole('button', { name: 'Captions off' }).getAttribute('aria-pressed')).toBe('false');
+  expect(screen.getByRole('button', { name: 'Captions on' }).getAttribute('aria-pressed')).toBe('true');
 });
 
 test('TutorialPage falls back to legacy guided-review video when manifest is unavailable', async () => {

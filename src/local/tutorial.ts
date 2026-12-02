@@ -27,6 +27,7 @@ export interface TutorialManifest {
     [key: string]: unknown;
   };
   publication?: Record<string, unknown>;
+  disclosures?: string[];
   chapters: TutorialChapter[];
 }
 
@@ -38,7 +39,8 @@ export interface TranscriptBlock {
 }
 
 const SAFE_SEGMENT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const TIMESTAMP_PREFIX_RE = /^\[?(\d{1,2}):(\d{2})(?::(\d{2}))?\]?\s*(?:[-–—]\s*)?/;
+const TIMESTAMP_PREFIX_RE = /^\[?(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\]?\s*(?:[-–—]\s*)?/;
+const TIMESTAMP_ONLY_RE = /^\[?(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\]?$/;
 
 export function isSafeSegment(value: unknown): value is string {
   return typeof value === 'string' && SAFE_SEGMENT_RE.test(value) && !value.includes('..');
@@ -104,6 +106,9 @@ export function parseTutorialManifest(raw: unknown): TutorialManifest | null {
   const publication = obj.publication && typeof obj.publication === 'object' && !Array.isArray(obj.publication)
     ? obj.publication as Record<string, unknown>
     : undefined;
+  const disclosures = Array.isArray(obj.disclosures)
+    ? obj.disclosures.filter((d): d is string => typeof d === 'string' && d.trim().length > 0).map(d => d.trim())
+    : undefined;
 
   return {
     schema_version: 1,
@@ -111,6 +116,7 @@ export function parseTutorialManifest(raw: unknown): TutorialManifest | null {
     title: obj.title.trim(),
     approval,
     publication,
+    disclosures: disclosures?.length ? disclosures : undefined,
     chapters,
   };
 }
@@ -134,16 +140,21 @@ export function formatDuration(seconds: number): string {
   return `${mins}:${String(secs).padStart(2, '0')}`;
 }
 
-function extractLeadingTimestamp(line: string): { text: string; seconds?: number; timestampLabel?: string } {
-  const match = TIMESTAMP_PREFIX_RE.exec(line);
-  if (!match) return { text: line };
+function parseTimestampMatch(match: RegExpExecArray): { seconds: number; timestampLabel: string } {
   const a = Number(match[1]);
   const b = Number(match[2]);
   const c = match[3] !== undefined ? Number(match[3]) : null;
   const seconds = c !== null ? a * 3600 + b * 60 + c : a * 60 + b;
-  const timestampLabel = c !== null
+  const timestampLabel = c !== null && a > 0
     ? `${a}:${String(b).padStart(2, '0')}:${String(c).padStart(2, '0')}`
-    : `${a}:${String(b).padStart(2, '0')}`;
+    : formatDuration(seconds);
+  return { seconds, timestampLabel };
+}
+
+function extractLeadingTimestamp(line: string): { text: string; seconds?: number; timestampLabel?: string } {
+  const match = TIMESTAMP_PREFIX_RE.exec(line);
+  if (!match) return { text: line };
+  const { seconds, timestampLabel } = parseTimestampMatch(match);
   const rest = line.slice(match[0].length).trim();
   return { text: rest || line, seconds, timestampLabel };
 }
@@ -152,14 +163,24 @@ export function parseTranscriptBlocks(markdown: string): TranscriptBlock[] {
   const blocks: TranscriptBlock[] = [];
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n');
   let paragraphLines: string[] = [];
+  let pendingTimestamp: { seconds: number; timestampLabel: string } | null = null;
 
   const flushParagraph = () => {
     if (!paragraphLines.length) return;
     const joined = paragraphLines.join(' ').trim();
     paragraphLines = [];
     if (!joined) return;
-    const { text, seconds, timestampLabel } = extractLeadingTimestamp(joined);
-    blocks.push({ kind: 'paragraph', text, seconds, timestampLabel });
+    const extracted = extractLeadingTimestamp(joined);
+    if (extracted.seconds !== undefined) {
+      pendingTimestamp = null;
+      blocks.push({ kind: 'paragraph', ...extracted });
+    } else if (pendingTimestamp) {
+      const ts = pendingTimestamp;
+      pendingTimestamp = null;
+      blocks.push({ kind: 'paragraph', text: joined, ...ts });
+    } else {
+      blocks.push({ kind: 'paragraph', text: joined });
+    }
   };
 
   for (const rawLine of lines) {
@@ -171,14 +192,30 @@ export function parseTranscriptBlocks(markdown: string): TranscriptBlock[] {
     const headingMatch = /^#{1,6}\s+(.+)$/.exec(trimmed);
     if (headingMatch) {
       flushParagraph();
-      blocks.push({ kind: 'heading', text: headingMatch[1].trim() });
+      const headingText = headingMatch[1].trim();
+      const tsOnly = TIMESTAMP_ONLY_RE.exec(headingText);
+      if (tsOnly) {
+        pendingTimestamp = parseTimestampMatch(tsOnly);
+      } else {
+        pendingTimestamp = null;
+        blocks.push({ kind: 'heading', text: headingText });
+      }
       continue;
     }
     const itemMatch = /^[-*+]\s+(.+)$/.exec(trimmed);
     if (itemMatch) {
       flushParagraph();
-      const { text, seconds, timestampLabel } = extractLeadingTimestamp(itemMatch[1].trim());
-      blocks.push({ kind: 'item', text, seconds, timestampLabel });
+      const extracted = extractLeadingTimestamp(itemMatch[1].trim());
+      if (extracted.seconds !== undefined) {
+        pendingTimestamp = null;
+        blocks.push({ kind: 'item', ...extracted });
+      } else if (pendingTimestamp) {
+        const ts = pendingTimestamp;
+        pendingTimestamp = null;
+        blocks.push({ kind: 'item', text: extracted.text, ...ts });
+      } else {
+        blocks.push({ kind: 'item', text: extracted.text });
+      }
       continue;
     }
     paragraphLines.push(trimmed);
