@@ -145,3 +145,65 @@ test.each([
   await waitFor(() => expect(!!screen.queryByRole('button', { name: 'Feedback' })).toBe(available));
   expect(screen.queryByText(/Could not load feedback/)).toBeNull();
 });
+
+test('renders Research Deep Dive markdown links, SOURCE tags, and [n] citations as numbered badges with tooltips', async () => {
+  const pov_json = {
+    company: 'Monzo',
+    about: { who_they_are: 'Monzo is a UK digital bank [1].' },
+    sources_used: [
+      {
+        citation_number: 1,
+        source: 'Monzo FY2026 Annual Report',
+        url: 'https://monzo.com/annual-report-2026/',
+        published_date: '2026-06-02',
+      },
+      {
+        citation_number: 2,
+        source: 'TechCrunch: Monzo raises £500M',
+        url: 'https://techcrunch.com/2026/05/14/monzo-expansion/',
+        published_date: '2026-05-14',
+      },
+    ],
+    intel_sources: [
+      {
+        url: 'https://www.finextra.com/newsarticle/45102/monzo-ai-insights',
+        title: 'Finextra: Monzo AI assistant',
+        published_date: '2026-07-08',
+      },
+    ],
+    distilled_intel: [
+      '## 1. COMPANY SNAPSHOT',
+      '- **Revenue:** Grew 48% to £1.2B ([Monzo FY2026](https://www.monzo.com/annual-report-2026?utm_source=openai)).',
+      '- **Funding:** Raised £500M ([Monzo FY2026](https://monzo.com/annual-report-2026/), [TechCrunch](https://techcrunch.com/2026/05/14/monzo-expansion/)).',
+      '- **AI:** Launched assistant ([Finextra](https://www.finextra.com/newsarticle/45102/monzo-ai-insights)).',
+      '- **Background:** Regulated UK bank [Wikipedia](https://en.wikipedia.org/wiki/Monzo_(bank)).',
+      '- **Legacy:** Inline source tag [SOURCE: https://techcrunch.com/2026/05/14/monzo-expansion/] and marker [1].',
+    ].join('\n'),
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ brief: { ...data, pov_json } }) })));
+  const view = render(<BriefDocument id="job-monzo" />);
+  fireEvent.click(await screen.findByRole('button', { name: /Research Deep Dive/ }));
+
+  // No raw markdown links or URLs remain visible in the rendered Deep Dive prose
+  expect(view.container.textContent).not.toContain('](https://');
+  expect(view.container.textContent).not.toContain('utm_source=openai');
+  expect(view.container.textContent).not.toContain('[SOURCE:');
+
+  // Numbered badges match sources_used (1, 2) and assign deterministic sequential numbers (3, 4) to extra URLs
+  const badges = [...view.container.querySelectorAll('sup [role="button"]')];
+  expect(badges.map(b => b.textContent)).toEqual(['1', '1', '2', '3', '4', '2', '1']);
+
+  // Clicking badge 1 opens the CitationTooltip for Monzo FY2026 Annual Report
+  fireEvent.click(badges[0]);
+  expect(screen.getByText('Monzo FY2026 Annual Report')).toBeTruthy();
+  expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://monzo.com/annual-report-2026/');
+
+  // Clicking badge 3 opens the CitationTooltip populated from intel_sources metadata
+  fireEvent.click(badges[3]);
+  expect(screen.getByText('Finextra: Monzo AI assistant')).toBeTruthy();
+  expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://www.finextra.com/newsarticle/45102/monzo-ai-insights');
+
+  // Clicking badge 4 (balanced-paren Wikipedia URL) preserves the full URL
+  fireEvent.click(badges[4]);
+  expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://en.wikipedia.org/wiki/Monzo_(bank)');
+});
