@@ -84,3 +84,15 @@ describe('the fill toward the estimated wait', () => {
     }
   });
 });
+
+test('a failed badge exposes the saved reason without a retry button', () => {
+  const reason = 'The research service timed out';
+  const { getByTitle, queryByRole, queryByTitle, rerender } = render(
+    <StatusBadge status="failed" failureReason={reason} />,
+  );
+  expect(getByTitle(reason).textContent).toBe('Failed');
+  expect(queryByRole('button')).toBeNull();
+
+  rerender(<StatusBadge status="complete" failureReason={reason} />);
+  expect(queryByTitle(reason)).toBeNull();
+});

@@ -400,6 +400,7 @@ export default function MyBriefs() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                   <StatusBadge
                     status={run.status}
+                    failureReason={run.error_message}
                     progress={queueProgress(run.queued_at, queueMap[run.id]?.estimated_wait_minutes ?? null)}
                   />
                   <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>
@@ -498,6 +499,7 @@ export default function MyBriefs() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <StatusBadge
                           status={run.status}
+                          failureReason={run.error_message}
                           progress={queueProgress(run.queued_at, queueMap[run.id]?.estimated_wait_minutes ?? null)}
                         />
                         {run.status === 'queued' && run.queued_at && (
