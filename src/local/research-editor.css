@@ -119,7 +119,6 @@
 .gr-checklist { display: grid; gap: 4px; margin: 10px 0; }
 .gr-dialog-actions { justify-content: flex-end; margin-top: 14px; }
 .gr-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--status-running); border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; }
-.re a.gr-open { color: var(--accent); font-weight: 600; text-decoration: none; }
 .gr-banner { margin-top: 14px; }
 .re p.re-proposal-note { margin-top: 6px; color: var(--text-primary); }
 .re-header-actions { align-items: center; }
