@@ -1,10 +1,37 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import LocalApp from './LocalApp';
 import type { SetupStatus } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
+
+test('first-run Setup shows the free brief allowance alongside the API key fields', async () => {
+  const setup: SetupStatus = {
+    backend: 'macos',
+    ready: false,
+    keys: {
+      OPENAI_API_KEY: { label: 'OpenAI', required: true, set: false },
+      EXA_API_KEY: { label: 'Exa', required: true, set: false },
+      PARALLEL_API_KEY: { label: 'Parallel', required: true, set: false },
+      THEIRSTACK_API_KEY: { label: 'TheirStack', required: false, set: false },
+      APOLLO_API_KEY: { label: 'Apollo', required: false, set: false },
+    },
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => setup })));
+
+  render(<MemoryRouter initialEntries={['/']}><LocalApp /></MemoryRouter>);
+
+  const allowance = await screen.findByRole('region', { name: 'Free tiers cover about 23 briefs a month' });
+  const keyForm = screen.getByLabelText('OpenAI Required').closest('form');
+  expect(keyForm?.contains(allowance)).toBe(true);
+  expect(within(allowance).getByText(/requires a card on file/)).toBeTruthy();
+  expect(within(allowance).getByText(/\$10\/month covers about 43 briefs/)).toBeTruthy();
+  expect(within(allowance).getByText(/check your account for any signup credit/i)).toBeTruthy();
+  expect(within(allowance).getByText(/6–12 briefs with work email enrichment/)).toBeTruthy();
+  expect(within(allowance).getByText(/Figma provides your key/)).toBeTruthy();
+  expect(within(allowance).getByText(/send alerts but don’t stop charges/)).toBeTruthy();
+});
 
 test('Setup links Parallel directly to its API Keys tab', async () => {
   const setup: SetupStatus = {

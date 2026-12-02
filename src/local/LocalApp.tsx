@@ -38,12 +38,24 @@ const ghostButton: React.CSSProperties = {
   fontSize: 12, color: 'var(--text-secondary)', cursor: 'pointer', textDecoration: 'none',
 };
 
+const FREE_BRIEF_ALLOWANCE = {
+  heading: 'Free tiers cover about 23 briefs a month',
+  summary: 'Estimate without Apollo or TheirStack. Parallel’s monthly credit requires a card on file.',
+  providers: {
+    Exa: '$10/month covers about 43 briefs, plus a one-time $10 onboarding bonus.',
+    Parallel: '$5/month covers about 23 briefs. Check your account for any signup credit (up to $80) and its expiry.',
+    'Apollo (optional)': '75 credits/month covers about 6–12 briefs with work email enrichment. Without Apollo, briefs still include contacts.',
+    OpenAI: 'Figma provides your key, so there’s no out-of-pocket cost.',
+  },
+  caveat: 'Estimates for an example brief, checked Dec 2026. Usage varies. Parallel spend limits send alerts but don’t stop charges.',
+};
+
 const KEY_HELP: Record<KeyName, { url: string; hint: string; question: string; about: React.ReactNode }> = {
   OPENAI_API_KEY: {
     url: 'https://platform.openai.com/api-keys', hint: 'Runs the research and writing.', question: 'What is this for?',
     about: <>
       <p>Does the research reading and writes the brief.</p>
-      <p><b>Cost:</b> about $2.50–3 per brief, billed by OpenAI. Set a monthly budget on your OpenAI project. Accounts whose annual reports run to hundreds of pages cost more.</p>
+      <p><b>Cost:</b> {FREE_BRIEF_ALLOWANCE.providers.OpenAI}</p>
     </>,
   },
   EXA_API_KEY: {
@@ -292,12 +304,24 @@ function SetupPage({ onSaved }: { onSaved: (s: SetupStatus) => void }) {
       </section>
       {status && (
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 20, lineHeight: 1.6 }}>
-          Briefs run on your own API keys. OpenAI, Exa and Parallel are required; Apollo and TheirStack are optional. Keys are saved in {storeLabel[status.backend]} and never leave this computer except to call that provider.
+          OpenAI, Exa and Parallel keys are required; Apollo and TheirStack are optional. Keys are saved in {storeLabel[status.backend]} and never leave this computer except to call that provider.
         </p>
       )}
       {error && <Banner type="error" style={{ marginBottom: 16 }}>{error}</Banner>}
       {status && (
         <form onSubmit={save}>
+          <section aria-labelledby="free-brief-allowance" style={{ marginBottom: 20, padding: 16, border: '1px solid var(--border)', borderRadius: 8, background: 'var(--bg-surface)' }}>
+            <h2 id="free-brief-allowance" style={{ fontSize: 15, fontWeight: 600, margin: '0 0 6px' }}>{FREE_BRIEF_ALLOWANCE.heading}</h2>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              <p style={{ margin: 0 }}>{FREE_BRIEF_ALLOWANCE.summary}</p>
+              <ul style={{ margin: '8px 0', paddingInlineStart: 18 }}>
+                {Object.entries(FREE_BRIEF_ALLOWANCE.providers).map(([name, detail]) => (
+                  <li key={name}><strong style={{ color: 'var(--text-primary)' }}>{name}:</strong> {detail}</li>
+                ))}
+              </ul>
+              <p style={{ fontSize: 12, margin: 0 }}>{FREE_BRIEF_ALLOWANCE.caveat}</p>
+            </div>
+          </section>
           {(Object.keys(status.keys) as KeyName[]).map(key => {
             const k = status.keys[key];
             return (
