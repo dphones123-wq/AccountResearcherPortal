@@ -108,14 +108,25 @@ test('each key explains whether you need it in a popover', async () => {
 
   expect(await screen.findAllByRole('button', { name: /Do I need this\?/ })).toHaveLength(2);
   expect(screen.queryByRole('tooltip')).toBeNull();
+
+  const [openai, exa] = screen.getAllByRole('button', { name: 'What is this for?' });
+  fireEvent.pointerOver(openai, { pointerType: 'mouse' });
+  expect(screen.getByRole('tooltip').textContent).toContain('Cost: Figma provides your key');
+  fireEvent.pointerOut(openai, { pointerType: 'mouse' });
+  fireEvent.pointerOver(exa, { pointerType: 'mouse' });
+  expect(screen.getByRole('tooltip').textContent).toContain('Cost: The free $10/month covers about 43 briefs');
+  fireEvent.pointerOut(exa, { pointerType: 'mouse' });
+
   fireEvent.click(screen.getByRole('button', { name: /Why is this required\?/ }));
   expect(screen.getByRole('tooltip').textContent).toContain('Major factual errors fell from 4 to 1');
+  expect(screen.getByRole('tooltip').textContent).toContain('Cost: The free $5/month credit requires a card on file and covers about 23 briefs');
   fireEvent.keyDown(document.body, { key: 'Escape' });
   expect(screen.queryByRole('tooltip')).toBeNull();
 
   const apollo = screen.getAllByRole('button', { name: /Do I need this\?/ })[1];
   fireEvent.pointerOver(apollo, { pointerType: 'mouse' });
   expect(screen.getByRole('tooltip').textContent).toContain('Verified work emails');
+  expect(screen.getByRole('tooltip').textContent).toContain('Cost: 75 free credits/month cover about 6–12 briefs');
   fireEvent.click(apollo);
   expect(screen.getByRole('tooltip')).toBeTruthy();
   fireEvent.click(apollo);

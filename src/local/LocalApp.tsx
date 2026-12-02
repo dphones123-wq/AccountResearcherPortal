@@ -40,11 +40,11 @@ const ghostButton: React.CSSProperties = {
 
 const FREE_BRIEF_ALLOWANCE = {
   heading: 'Free tiers cover about 23 briefs a month',
-  summary: 'Estimate without Apollo or TheirStack. Parallel’s monthly credit requires a card on file.',
+  summary: 'Estimate without Apollo or TheirStack.',
   providers: {
-    Exa: '$10/month covers about 43 briefs, plus a one-time $10 onboarding bonus.',
-    Parallel: '$5/month covers about 23 briefs. Check your account for any signup credit (up to $80) and its expiry.',
-    'Apollo (optional)': '75 credits/month covers about 6–12 briefs with work email enrichment. Without Apollo, briefs still include contacts.',
+    Exa: 'The free $10/month covers about 43 briefs without Apollo. Complete onboarding for a one-time $10 bonus.',
+    Parallel: 'The free $5/month credit requires a card on file and covers about 23 briefs. Check your account for any signup credit (up to $80) and its expiry.',
+    'Apollo (optional)': '75 free credits/month cover about 6–12 briefs with work email enrichment. Without Apollo, briefs still include contacts.',
     OpenAI: 'Figma provides your key, so there’s no out-of-pocket cost.',
   },
   caveat: 'Estimates for an example brief, checked Dec 2026. Usage varies. Parallel spend limits send alerts but don’t stop charges.',
@@ -62,13 +62,14 @@ const KEY_HELP: Record<KeyName, { url: string; hint: string; question: string; a
     url: 'https://dashboard.exa.ai/api-keys', hint: 'Web search and contacts.', question: 'What is this for?',
     about: <>
       <p>Searches the web for the account&apos;s news, reports and pages, and finds the people to contact (name, title, LinkedIn).</p>
-      <p><b>Cost:</b> billed by Exa per search.</p>
+      <p><b>Cost:</b> {FREE_BRIEF_ALLOWANCE.providers.Exa}</p>
     </>,
   },
   PARALLEL_API_KEY: {
     url: 'https://platform.parallel.ai/settings?tab=api-keys', hint: 'Deeper page reading and news.', question: 'Why is this required?',
     about: <>
       <p>Reads the account&apos;s pages and recent news in more depth, and checks that sources really are about this company.</p>
+      <p><b>Cost:</b> {FREE_BRIEF_ALLOWANCE.providers.Parallel}</p>
       <h4>Why it&apos;s required</h4>
       <ul>
         <li>Briefs scored 8.0 out of 10 for sales usefulness with Parallel and 7.3 without.</li>
@@ -77,7 +78,6 @@ const KEY_HELP: Record<KeyName, { url: string; hint: string; question: string; a
       </ul>
       <h4>Trade-off</h4>
       <ul>
-        <li>About $0.45 more per brief in OpenAI usage, plus Parallel&apos;s own fees.</li>
         <li>About 1½ minutes longer per brief.</li>
       </ul>
     </>,
@@ -104,6 +104,7 @@ const KEY_HELP: Record<KeyName, { url: string; hint: string; question: string; a
     url: 'https://app.apollo.io/#/settings/integrations/api', hint: 'Work emails for your contacts.', question: 'Do I need this?',
     about: <>
       <p>Looks up verified work emails for the contacts in your brief.</p>
+      <p><b>Cost:</b> {FREE_BRIEF_ALLOWANCE.providers['Apollo (optional)']}</p>
       <h4>With Apollo</h4>
       <ul>
         <li>Verified work emails: it found 37 across 4 of 6 test accounts.</li>
@@ -112,7 +113,6 @@ const KEY_HELP: Record<KeyName, { url: string; hint: string; question: string; a
       <h4>Without Apollo</h4>
       <ul>
         <li>You still get contacts from Exa, with names, titles and LinkedIn profiles, but no emails.</li>
-        <li>You save about 12 Apollo credits per brief.</li>
       </ul>
       <p><b>Worth knowing:</b> on some companies Apollo finds few people, or its emails use a different domain from the website. Those emails are dropped rather than shown.</p>
     </>,
