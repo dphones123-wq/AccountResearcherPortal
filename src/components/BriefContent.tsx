@@ -1141,8 +1141,8 @@ function extractSnippet(distilledIntel: string | null | undefined, sourceUrl: st
       // Find the [SOURCE: ...] tag that contains this URL
       const tagStart = distilledIntel.lastIndexOf('[SOURCE:', shortIdx);
       if (tagStart === -1) return null;
-      const tagEnd = distilledIntel.indexOf(']', shortIdx);
-      if (tagEnd === -1) return null;
+      const tagEnd = distilledIntel.indexOf(']', tagStart);
+      if (tagEnd === -1 || tagEnd < shortIdx) return null;
       return extractAroundTag(distilledIntel, tagStart, tagEnd + 1);
     } catch {
       return null;

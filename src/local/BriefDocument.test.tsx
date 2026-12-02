@@ -214,3 +214,29 @@ test('renders Research Deep Dive markdown links, SOURCE tags, and [n] citations 
   fireEvent.click(badges[5]);
   expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://en.wikipedia.org/wiki/Monzo_(bank)');
 });
+
+test('extractSnippet does not leak unrelated text when a markdown link follows an earlier SOURCE tag', async () => {
+  const pov_json = {
+    company: 'Monzo',
+    sources_used: [
+      { citation_number: 1, source: 'Other Source', url: 'https://other.example.com/news' },
+    ],
+    distilled_intel: [
+      '## 1. SNAPSHOT',
+      '[SOURCE: https://other.example.com/news] Unrelated sentence from other source.',
+      '- **AI:** Launched assistant ([Finextra](https://www.finextra.com/newsarticle/45102/monzo-ai-insights)).',
+      '- **Later:** Completely unrelated paragraph [1] about something else entirely.',
+    ].join('\n'),
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ brief: { ...data, pov_json } }) })));
+  const view = render(<BriefDocument id="job-snippet" />);
+  fireEvent.click(await screen.findByRole('button', { name: /Research Deep Dive/ }));
+
+  const badges = [...view.container.querySelectorAll('sup [role="button"]')];
+  // badges: [1 (SOURCE), 2 (Finextra), 1 ([1])]
+  fireEvent.click(badges[1]);
+  const link = screen.getByRole('link', { name: /View source/ });
+  expect(link.getAttribute('href')).toBe('https://www.finextra.com/newsarticle/45102/monzo-ai-insights');
+  // The tooltip container should not include the unrelated later paragraph
+  expect(link.closest('div')?.textContent).not.toContain('about something else entirely');
+});
