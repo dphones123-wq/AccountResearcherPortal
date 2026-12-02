@@ -1,6 +1,7 @@
 // Pure brief presentation shared by hosted and laptop editions. No auth, Supabase or Worker imports.
 import { useState, useEffect, useRef } from 'react';
 import { ChevronDown, ExternalLink } from 'lucide-react';
+import { formatMoney } from '../lib/account-format';
 import { servicesArrFloor, foundServiceTriggers } from '../lib/services-value';
 import { whitespaceTotalValue } from '../lib/whitespace-total';
 import { SELLER } from '../lib/deployment';
@@ -2201,7 +2202,7 @@ function WhitespaceSection({ pov, feedbackNode, market }: { pov: any; feedbackNo
       {/* Metrics row */}
       <div style={{ display: 'flex', gap: 10, marginBottom: 18, flexWrap: 'wrap' }}>
         {[
-          { label: L.ws_current_arr, value: fmtDollar(ws.current_arr) },
+          { label: L.ws_current_arr, value: ws.current_arr == null ? formatMoney(ws.current_arr) : fmtDollar(ws.current_arr) },
           { label: L.ws_total_whitespace, value: fmtDollar(totalWhitespace) },
           { label: L.ws_yoy_growth, value: ws.arr_growth_yoy || '—' },
         ].map((m, i) => (

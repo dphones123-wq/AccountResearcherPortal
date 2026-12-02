@@ -70,6 +70,18 @@ test('shows the installed snapshot date and measured ARR in the desktop whitespa
   expect(screen.getAllByText('$432,000').length).toBeGreaterThan(0);
 });
 
+test.each([[null, '—'], [0, '$0']])('renders current ARR %s as %s even without a snapshot date', async (current_arr, expected) => {
+  const pov_json = {
+    ...data.pov_json,
+    _meta: { whitespace_data_state: 'enriched' },
+    whitespace_section: { current_arr, key_gaps: { governance_plus: { value: 129600 } } },
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ brief: { ...data, pov_json } }) })));
+  render(<BriefDocument id="job-123" />);
+  fireEvent.click(await screen.findByRole('button', { name: /Whitespace & Opportunity/ }));
+  expect(screen.getByText('CURRENT ARR').nextElementSibling?.textContent).toBe(expected);
+});
+
 test('completed local jobs open the in-app brief and expose an attachment download, not a PDF iframe', async () => {
   const job = { id: 'job-123', company: 'Acme', url: 'https://acme.example', status: 'complete', created_at: new Date().toISOString(), language: 'english' };
   vi.stubGlobal('fetch', vi.fn(async (path: string) => ({ ok: true, json: async () => path.endsWith('brief.json') ? { brief: data } : job })));
