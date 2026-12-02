@@ -56,6 +56,30 @@ test('Setup links OpenAI to Figma’s Opal and Parallel to its API Keys tab', as
   expect(parallel?.getAttribute('href')).toBe('https://platform.parallel.ai/settings?tab=api-keys');
 });
 
+test.each(['/setup/onboarding', '/setup/onboarding/figma'])('removed draft route %s falls back to Setup when keys are missing', async (path) => {
+  const setup: SetupStatus = {
+    backend: 'macos',
+    ready: false,
+    keys: {
+      OPENAI_API_KEY: { label: 'OpenAI', required: true, set: false },
+      EXA_API_KEY: { label: 'Exa', required: true, set: false },
+      PARALLEL_API_KEY: { label: 'Parallel', required: true, set: false },
+      THEIRSTACK_API_KEY: { label: 'TheirStack', required: false, set: false },
+      APOLLO_API_KEY: { label: 'Apollo', required: false, set: false },
+    },
+  };
+  const fetchSetup = vi.fn(async (_path: string) => ({ ok: true, json: async () => setup }));
+  vi.stubGlobal('fetch', fetchSetup);
+
+  render(<MemoryRouter initialEntries={[path]}><LocalApp /></MemoryRouter>);
+
+  await screen.findByRole('heading', { name: 'Setup' });
+  expect(screen.getByRole('button', { name: 'Open editor' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: 'Onboarding drafts' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Review drafts' })).toBeNull();
+  expect(fetchSetup.mock.calls.some(([url]) => url.startsWith('/api/onboarding'))).toBe(false);
+});
+
 test('removing a key discards its draft without discarding other pending keys', async () => {
   const setup: SetupStatus = {
     backend: 'macos',
