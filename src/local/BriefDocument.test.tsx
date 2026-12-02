@@ -82,6 +82,20 @@ test.each([[null, '—'], [0, '$0']])('renders current ARR %s as %s even without
   expect(screen.getByText('CURRENT ARR').nextElementSibling?.textContent).toBe(expected);
 });
 
+test.each([true, false])('shows the Governance+ Priority badge only when prioritized (%s)', async (priority) => {
+  const pov_json = {
+    ...data.pov_json,
+    _meta: { whitespace_data_state: 'enriched' },
+    whitespace_section: { key_gaps: { governance_plus: { value: 129600, priority } } },
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ brief: { ...data, pov_json } }) })));
+  render(<BriefDocument id="job-123" />);
+  fireEvent.click(await screen.findByRole('button', { name: /Whitespace & Opportunity/ }));
+  expect(screen.getByText('Governance+ add-on')).toBeTruthy();
+  expect(Boolean(screen.queryByText('Priority'))).toBe(priority);
+  expect(screen.queryByText('priority: true')).toBeNull();
+});
+
 test('completed local jobs open the in-app brief and expose an attachment download, not a PDF iframe', async () => {
   const job = { id: 'job-123', company: 'Acme', url: 'https://acme.example', status: 'complete', created_at: new Date().toISOString(), language: 'english' };
   vi.stubGlobal('fetch', vi.fn(async (path: string) => ({ ok: true, json: async () => path.endsWith('brief.json') ? { brief: data } : job })));
