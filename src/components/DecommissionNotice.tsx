@@ -1,8 +1,15 @@
 import { useState } from 'react';
-import { workerFetch } from '../lib/supabase';
+import { workerFetch, WorkerAuthenticationError } from '../lib/supabase';
 
 const DESKTOP_RELEASE_MANIFEST = '/desktop-release/latest?channel=stable';
 const STABLE_INSTALLER_PATH = /^\/desktop-release\/download\/stable\/\d+\.\d+\.\d+\/AccountResearcher\.pkg$/;
+
+async function fetchDesktopRelease(path: string) {
+  const response = await workerFetch(path, { redirect: 'error' });
+  if (response.status === 401 || response.status === 403) throw new WorkerAuthenticationError();
+  if (!response.ok) throw new Error('Release unavailable');
+  return response;
+}
 
 export default function DecommissionNotice({ signedIn = true }: { signedIn?: boolean }) {
   const [downloading, setDownloading] = useState(false);
@@ -12,14 +19,12 @@ export default function DecommissionNotice({ signedIn = true }: { signedIn?: boo
     setDownloading(true);
     setError('');
     try {
-      const manifest = await workerFetch(DESKTOP_RELEASE_MANIFEST, { redirect: 'error' });
-      if (!manifest.ok) throw new Error('Release unavailable');
+      const manifest = await fetchDesktopRelease(DESKTOP_RELEASE_MANIFEST);
       const { download } = await manifest.json();
       if (typeof download !== 'string' || !STABLE_INSTALLER_PATH.test(download)) {
         throw new Error('Invalid installer path');
       }
-      const installer = await workerFetch(download, { redirect: 'error' });
-      if (!installer.ok) throw new Error('Installer unavailable');
+      const installer = await fetchDesktopRelease(download);
 
       const url = URL.createObjectURL(await installer.blob());
       const link = document.createElement('a');
@@ -29,8 +34,10 @@ export default function DecommissionNotice({ signedIn = true }: { signedIn?: boo
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch {
-      setError('Could not download the macOS installer. Make sure you are signed in with your Figma account and try again.');
+    } catch (err) {
+      setError(err instanceof WorkerAuthenticationError
+        ? 'Sign in with your Figma account to download the desktop app.'
+        : 'The desktop release isn’t available yet. Please try again later.');
     } finally {
       setDownloading(false);
     }

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import App from './App';
-import { workerFetch } from './lib/supabase';
+import { workerFetch, WorkerAuthenticationError } from './lib/supabase';
 
 vi.mock('./context/AuthContext', () => ({
   useAuth: () => ({ session: { access_token: 'mock-token' }, loading: false }),
@@ -61,6 +61,38 @@ it('reports an unavailable release without trying to fetch an installer', async 
 
   fireEvent.click(screen.getByRole('button', { name: /download the desktop app/i }));
 
-  expect((await screen.findByRole('alert')).textContent).toMatch(/could not download/i);
+  expect((await screen.findByRole('alert')).textContent).toBe('The desktop release isn’t available yet. Please try again later.');
+  expect(workerFetch).toHaveBeenCalledOnce();
+});
+
+it('reports an unavailable installer without asking a signed-in user to sign in', async () => {
+  vi.mocked(workerFetch)
+    .mockResolvedValueOnce(Response.json({ download: '/desktop-release/download/stable/1.0.4/AccountResearcher.pkg' }))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }));
+  renderFormerSubmitRoute();
+
+  fireEvent.click(screen.getByRole('button', { name: /download the desktop app/i }));
+
+  expect((await screen.findByRole('alert')).textContent).toBe('The desktop release isn’t available yet. Please try again later.');
+  expect(workerFetch).toHaveBeenCalledTimes(2);
+});
+
+it.each([401, 403])('asks the user to sign in when the release request returns %i', async (status) => {
+  vi.mocked(workerFetch).mockResolvedValueOnce(new Response(null, { status }));
+  renderFormerSubmitRoute();
+
+  fireEvent.click(screen.getByRole('button', { name: /download the desktop app/i }));
+
+  expect((await screen.findByRole('alert')).textContent).toBe('Sign in with your Figma account to download the desktop app.');
+  expect(workerFetch).toHaveBeenCalledOnce();
+});
+
+it('asks the user to sign in when their session is no longer available', async () => {
+  vi.mocked(workerFetch).mockRejectedValueOnce(new WorkerAuthenticationError());
+  renderFormerSubmitRoute();
+
+  fireEvent.click(screen.getByRole('button', { name: /download the desktop app/i }));
+
+  expect((await screen.findByRole('alert')).textContent).toBe('Sign in with your Figma account to download the desktop app.');
   expect(workerFetch).toHaveBeenCalledOnce();
 });
