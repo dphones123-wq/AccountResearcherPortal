@@ -262,3 +262,27 @@ test('unresolved [n] markers in Deep Dive do not bind to generated URL citation 
   expect(clickableBadges.map(b => b.textContent)).toEqual(['2']);
   expect(view.container.textContent).toContain('[2]');
 });
+
+test('grouped Deep Dive citations preserve distinct fragment destinations on the same page', async () => {
+  const pov_json = {
+    company: 'Monzo',
+    sources_used: [
+      { citation_number: 1, source: 'Monzo FY2026 Annual Report', url: 'https://monzo.com/annual-report-2026/' },
+    ],
+    distilled_intel: [
+      '## 1. SNAPSHOT',
+      '- **Summary:** Strong growth ([Financials](https://monzo.com/annual-report-2026/#financials), [Risks](https://monzo.com/annual-report-2026/#risks), [Financials dup](https://www.monzo.com/annual-report-2026?utm_source=openai#financials)).',
+    ].join('\n'),
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ brief: { ...data, pov_json } }) })));
+  const view = render(<BriefDocument id="job-grouped-fragments" />);
+  fireEvent.click(await screen.findByRole('button', { name: /Research Deep Dive/ }));
+
+  const badges = [...view.container.querySelectorAll('sup [role="button"]')];
+  expect(badges.map(b => b.textContent)).toEqual(['1', '1']);
+
+  fireEvent.click(badges[0]);
+  expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://monzo.com/annual-report-2026/#financials');
+  fireEvent.click(badges[1]);
+  expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://monzo.com/annual-report-2026/#risks');
+});

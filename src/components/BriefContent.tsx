@@ -851,7 +851,7 @@ function IntelInline({ text, citations, onCitationClick }: {
     if (g.bold !== undefined) {
       parts.push(<strong key={key++} style={{ color: COLORS.body }}>{g.bold}</strong>);
     } else if (g.parenLinks !== undefined) {
-      const seen = new Set<number>();
+      const seen = new Set<string>();
       linkPairRx.lastIndex = 0;
       let lm: RegExpExecArray | null;
       while ((lm = linkPairRx.exec(g.parenLinks)) !== null) {
@@ -859,8 +859,10 @@ function IntelInline({ text, citations, onCitationClick }: {
         const url = lm[2];
         if (citations) {
           const resolved = citations.byUrl(url, label);
-          if (!seen.has(resolved.n)) {
-            seen.add(resolved.n);
+          const resolvedUrl = typeof resolved.src === 'string' ? resolved.src : (resolved.src?.url || '');
+          const dedupeKey = `${resolved.n}|${resolvedUrl}`;
+          if (!seen.has(dedupeKey)) {
+            seen.add(dedupeKey);
             parts.push(<CitationBadge key={key++} n={resolved.n} src={resolved.src} onCitationClick={onCitationClick} />);
           }
         } else {
