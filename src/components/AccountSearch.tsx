@@ -1,11 +1,15 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Search, Check, Link, Shield, AlertTriangle, Clock, X, ExternalLink } from 'lucide-react';
-import { workerFetch } from '../lib/supabase';
+import type { workerFetch } from '../lib/supabase';
 import { parseDomainInput } from '../lib/domain';
 import { rankDomains, reasonText, type RankedDomain } from '../lib/domain-rank';
 import { formatMoney, formatCount } from '../lib/account-format';
 import { salesforceAccountUrl } from '../lib/salesforce-url';
 import { SELLER } from '../lib/deployment';
+
+const defaultFetch: typeof workerFetch = import.meta.env.VITE_LOCAL_MODE === '1'
+  ? (path, init) => fetch(`/api${path}`, init)
+  : async (path, init) => (await import('../lib/supabase')).workerFetch(path, init);
 
 /**
  * AccountSearch — type-ahead over the real whitespace book.
@@ -820,7 +824,7 @@ export default function AccountSearch({
   placeholder = 'Start typing a company name or website',
   autoFocus = false,
   disabled = false,
-  fetcher = workerFetch,
+  fetcher = defaultFetch,
 }: Props) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResponse | null>(null);
@@ -1749,6 +1753,7 @@ export default function AccountSearch({
           onBlur={(e) => { e.currentTarget.style.borderColor = 'var(--border-strong)'; }}
           onKeyDown={onKeyDown}
           role="combobox"
+          aria-label={label}
           aria-expanded={open}
           aria-autocomplete="list"
           aria-controls="account-search-list"
@@ -1970,7 +1975,8 @@ export default function AccountSearch({
               {allowNewProspect && (
                 <button
                   type="button"
-                  onMouseDown={(e) => { e.preventDefault(); startNewProspect(results!.query); }}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => startNewProspect(results!.query)}
                   style={{
                     marginTop: 10,
                     background: 'transparent',

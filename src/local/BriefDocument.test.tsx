@@ -1,0 +1,128 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import BriefDocument from './BriefDocument';
+import LocalApp from './LocalApp';
+
+afterEach(() => vi.unstubAllGlobals());
+
+const data = {
+  pov_json: {
+    company: 'Acme', about: { who_they_are: 'Acme builds design tools for teams.' },
+    why_anything: { strategic_objectives: [{ objective: 'Expand design velocity', detail: 'Launch shared product systems.' }] },
+    sources_used: [{ url: 'https://acme.example/report', title: 'Annual report' }],
+  },
+  personas_json: { matrix: { engineering: { eb: [{ name: 'Ada Lovelace', title: 'CTO' }] } } },
+  hooks_json: null, value_pyramid: null, schema_version: 2, market: 'en',
+};
+
+test('renders the shared brief sections and expands contacts using the local API only', async () => {
+  const fetcher = vi.fn(async () => ({ ok: true, json: async () => ({ brief: data }) }));
+  vi.stubGlobal('fetch', fetcher);
+  render(<BriefDocument id="job-123" />);
+  const about = await screen.findByRole('button', { name: 'About' });
+  expect(about.getAttribute('type')).toBe('button');
+  expect(about.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(about);
+  expect(about.getAttribute('aria-expanded')).toBe('true');
+  expect(await screen.findByText('Acme builds design tools for teams.')).toBeTruthy();
+  fireEvent.click(screen.getByText('Who to contact', { exact: false }));
+  expect(screen.getByText('Ada Lovelace')).toBeTruthy();
+  const contact = screen.getByRole('button', { name: /Ada Lovelace/ });
+  fireEvent.keyDown(contact, { key: ' ' });
+  expect(contact.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.keyDown(contact, { key: 'Enter' });
+  expect(contact.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(screen.getByText('Sources'));
+  expect(screen.getByRole('link', { name: /Annual report/ }).getAttribute('href')).toBe('https://acme.example/report');
+  fireEvent.click(screen.getByRole('button', { name: /Why Anything/ }));
+  const objective = screen.getByRole('button', { name: 'Expand design velocity' });
+  fireEvent.click(objective);
+  expect(screen.getByText('Launch shared product systems.')).toBeTruthy();
+  fireEvent.click(screen.getByText('Expand design velocity'));
+  expect(objective.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.keyDown(objective, { key: 'Enter' });
+  expect(objective.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.keyDown(objective, { key: ' ' });
+  expect(objective.getAttribute('aria-expanded')).toBe('false');
+  expect(fetcher.mock.calls).toEqual([['/api/jobs/job-123/brief.json', { headers: undefined }]]);
+});
+
+test('keeps PDF-only history and failed brief loads readable rather than showing an empty page', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ brief: null }) })));
+  const view = render(<BriefDocument id="old-job" />);
+  expect(await screen.findByText(/older brief was saved as a PDF/)).toBeTruthy();
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, json: async () => ({ error: 'Cannot read saved brief data. The PDF is still available.' }) })));
+  view.rerender(<BriefDocument id="bad-job" />);
+  expect(await screen.findByText(/Cannot read saved brief data/)).toBeTruthy();
+});
+
+test('shows the installed snapshot date and measured ARR in the desktop whitespace section', async () => {
+  const pov_json = {
+    ...data.pov_json,
+    _meta: { whitespace_data_state: 'enriched', whitespace_data_as_of: '2026-12-02T10:30:12Z' },
+    whitespace_section: { current_arr: 432000, key_gaps: { governance_plus: { value: 129600 } } },
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ brief: { ...data, pov_json } }) })));
+  render(<BriefDocument id="job-123" />);
+  fireEvent.click(await screen.findByRole('button', { name: /Whitespace & Opportunity/ }));
+  expect(screen.getByText('Data as of 2026-12-02')).toBeTruthy();
+  expect(screen.getAllByText('$432,000').length).toBeGreaterThan(0);
+});
+
+test.each([[null, '—'], [0, '$0']])('renders current ARR %s as %s even without a snapshot date', async (current_arr, expected) => {
+  const pov_json = {
+    ...data.pov_json,
+    _meta: { whitespace_data_state: 'enriched' },
+    whitespace_section: { current_arr, key_gaps: { governance_plus: { value: 129600 } } },
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ brief: { ...data, pov_json } }) })));
+  render(<BriefDocument id="job-123" />);
+  fireEvent.click(await screen.findByRole('button', { name: /Whitespace & Opportunity/ }));
+  expect(screen.getByText('CURRENT ARR').nextElementSibling?.textContent).toBe(expected);
+});
+
+test.each([true, false])('shows the Governance+ Priority badge only when prioritized (%s)', async (priority) => {
+  const pov_json = {
+    ...data.pov_json,
+    _meta: { whitespace_data_state: 'enriched' },
+    whitespace_section: { key_gaps: { governance_plus: { value: 129600, priority } } },
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ brief: { ...data, pov_json } }) })));
+  render(<BriefDocument id="job-123" />);
+  fireEvent.click(await screen.findByRole('button', { name: /Whitespace & Opportunity/ }));
+  expect(screen.getByText('Governance+ add-on')).toBeTruthy();
+  expect(Boolean(screen.queryByText('Priority'))).toBe(priority);
+  expect(screen.queryByText('priority: true')).toBeNull();
+});
+
+test('completed local jobs open the in-app brief and expose an attachment download, not a PDF iframe', async () => {
+  const job = { id: 'job-123', company: 'Acme', url: 'https://acme.example', status: 'complete', created_at: new Date().toISOString(), language: 'english' };
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => ({ ok: true, json: async () => path.endsWith('brief.json') ? { brief: data } : job })));
+  const view = render(<MemoryRouter initialEntries={['/briefs/job-123']}><LocalApp /></MemoryRouter>);
+  fireEvent.click(await screen.findByText('About'));
+  expect(await screen.findByText('Acme builds design tools for teams.')).toBeTruthy();
+  expect(screen.getByRole('link', { name: /Download PDF/ }).getAttribute('href')).toBe('/api/jobs/job-123/brief.pdf?download=1');
+  expect(view.container.querySelector('iframe')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Back to briefs' })).toBeTruthy();
+});
+
+test.each([
+  { status: 404, configured: false, available: false },
+  { status: 200, configured: false, available: true },
+  { status: 200, configured: true, available: true },
+  { status: 503, configured: false, available: true },
+  { status: 0, configured: false, available: true },
+])('Feedback navigation gates only an absent endpoint ($status, configured:$configured)', async ({ status, configured, available }) => {
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => ({
+    ok: path !== '/api/feedback' || status === 200,
+    status: path === '/api/feedback' ? status : 200,
+    json: async () => path === '/api/feedback' ? (available ? { configured } : { error: 'Not found' })
+      : path === '/api/jobs' ? { jobs: [], active: null } : { ready: true },
+  })));
+  render(<MemoryRouter initialEntries={[available ? '/briefs' : '/feedback']}><LocalApp /></MemoryRouter>);
+  // An unsupported direct link safely lands on the list, without mounting the form.
+  await screen.findByRole('heading', { name: 'Briefs' });
+  await waitFor(() => expect(!!screen.queryByRole('button', { name: 'Feedback' })).toBe(available));
+  expect(screen.queryByText(/Could not load feedback/)).toBeNull();
+});

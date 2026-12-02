@@ -24,7 +24,7 @@
  */
 
 import { describe, test, expect } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import AccountSearch, { type AccountSelection, type WhitespaceCandidate, type DomainVerdict } from './AccountSearch';
 import { rankDomains } from '../lib/domain-rank';
 
@@ -69,6 +69,18 @@ const NETS: WhitespaceCandidate = {
  * endpoint does too.
  */
 type CheckRow = { verdict: DomainVerdict; description: string; relation?: string | null };
+
+test('the focused new prospect button activates from a keyboard-generated click', async () => {
+  render(<AccountSearch label="Company" value={null} onChange={() => {}} allowNewProspect
+    fetcher={async () => Response.json({
+      query: 'New Company', candidates: [], count: 0, no_match: true, interpreted_as: { kind: 'name', apex: null },
+    })} />);
+  fireEvent.change(screen.getByRole('combobox', { name: 'Company' }), { target: { value: 'New Company' } });
+  const button = await screen.findByRole('button', { name: /This is a new prospect/ });
+  button.focus();
+  fireEvent.click(button, { detail: 0 });
+  expect(screen.getByText(/New prospect — “New Company”/)).toBeTruthy();
+});
 
 function fetcherFor(table: Record<string, CheckRow>) {
   return (async (_path: string, init?: RequestInit) => {

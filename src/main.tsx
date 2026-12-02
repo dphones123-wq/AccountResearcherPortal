@@ -1,34 +1,31 @@
-import { StrictMode } from 'react'
+import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter } from 'react-router-dom'
-import { AuthProvider } from './context/AuthContext'
+import { BrowserRouter, createBrowserRouter, RouterProvider } from 'react-router-dom'
 import { ThemeProvider } from './context/ThemeContext'
-import { StatusProvider } from './context/StatusContext'
 import ErrorBoundary from './components/ErrorBoundary'
 import { pagesRedirectTarget } from './lib/pages-redirect'
 import './index.css'
-import App from './App'
+import Root, { LOCAL_MODE } from './Root'
 
 // GitHub Pages SPA routing fix
 // When 404.html redirects here, restore the correct URL
 // before React Router initialises so it sees the right path
-const redirectPath = pagesRedirectTarget(window.location);
+const redirectPath = LOCAL_MODE ? null : pagesRedirectTarget(window.location);
 if (redirectPath) {
   window.history.replaceState(null, '', redirectPath);
 }
 
+const basename = '/AccountResearcherPortal'
+const localRouter = LOCAL_MODE ? createBrowserRouter([{ path: '*', element: <Root /> }], { basename }) : null
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <BrowserRouter basename="/AccountResearcherPortal">
-        <ThemeProvider>
-          <StatusProvider>
-            <AuthProvider>
-              <App />
-            </AuthProvider>
-          </StatusProvider>
-        </ThemeProvider>
-      </BrowserRouter>
+      <ThemeProvider>
+        <Suspense fallback={null}>
+          {localRouter ? <RouterProvider router={localRouter} /> : <BrowserRouter basename={basename}><Root /></BrowserRouter>}
+        </Suspense>
+      </ThemeProvider>
     </ErrorBoundary>
   </StrictMode>,
 )
