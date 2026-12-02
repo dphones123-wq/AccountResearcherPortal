@@ -4,7 +4,7 @@ import { Field, Fields } from './ProfileFields';
 import { title } from './profile-values';
 import { diffLines } from './research-draft';
 
-// Shared review screen for onboarding drafts and proposed prompt/profile changes: grouped cards with
+// Review screen for proposed prompt/profile changes: grouped cards with
 // approve, edit, comment and remove; flagged items are never bulk-approved; sign-off is a dialog.
 export const groupLabels: Record<ReviewGroup, string> = {
   products: 'Products', proof: 'Proof points', personas: 'Personas', rules: 'Rules & ICP', prompts: 'Prompts',
@@ -120,12 +120,12 @@ function Card({ item, busy, act, reviewer, mark }: { item: ReviewItem; busy: boo
   </article>;
 }
 
-export default function GuidedReview({ view, busy, act, approveAll, signOff, signOffLabel, confirmLabel, signOffNote, children, onUnfinished }: {
+export default function GuidedReview({ view, busy, act, approveAll, signOff, signOffLabel, confirmLabel, signOffNote, onUnfinished }: {
   view: ReviewView; busy: boolean;
   act: (action: ReviewAction) => Promise<boolean>;
   approveAll: (group?: ReviewGroup) => Promise<boolean>;
   signOff: (by: string, confirm: boolean) => Promise<boolean>;
-  signOffLabel: string; confirmLabel: string; signOffNote: ReactNode; children?: ReactNode;
+  signOffLabel: string; confirmLabel: string; signOffNote: ReactNode;
   onUnfinished?: (unfinished: boolean) => void;
 }) {
   // Cards report typed-but-unsaved edits and comments so the page can warn before they are lost.
@@ -174,7 +174,6 @@ export default function GuidedReview({ view, busy, act, approveAll, signOff, sig
       {view.items.map(item => <div key={`${item.id}:${item.hash}`} hidden={!shown.includes(item)}><Card item={item} busy={busy} act={act} reviewer={reviewer} mark={mark} /></div>)}
       {!shown.length && <p className="gr-empty">{attention ? 'Nothing in this section needs attention.' : 'Nothing to review in this section.'}</p>}
     </div>
-    {children}
     {signing && <dialog ref={node => { if (node && !node.open) node.showModal(); }} onClose={() => setSigning(false)} className="re-history gr-signoff" aria-labelledby="gr-signoff-title">
       <h2 id="gr-signoff-title">{signOffLabel}</h2>
       <div className="gr-checklist">

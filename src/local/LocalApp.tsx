@@ -12,7 +12,6 @@ import useWindowWidth from '../hooks/useWindowWidth';
 import ResearchEditor from './ResearchEditor';
 import Feedback from './Feedback';
 import BriefDocument from './BriefDocument';
-import { OnboardingDetail, OnboardingList } from './OnboardingReview';
 import { confirmedDomain } from '../lib/submission';
 import {
   LANGUAGE_OPTIONS, LANGUAGE_LABEL, initialLanguageState, nextLanguageState,
@@ -189,7 +188,7 @@ function TutorialPage() {
     <div style={{ maxWidth: 960 }}>
       <div style={headerStyle}><h1 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>Tutorial: reviewing what Account Researcher knows</h1></div>
       <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 16px', lineHeight: 1.6 }}>
-        A 3-minute narrated walkthrough of guided review: checking a Figma profile drafted from public sources, editing prompts and rules, and signing changes off before they reach a brief.
+        A short narrated walkthrough of editing prompts and rules, reviewing the changes, and signing them off before they reach a brief.
       </p>
       <video controls preload="metadata" src={TUTORIAL_VIDEO} style={{ width: '100%', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg-surface)' }}>
         Your browser can't play this video.
@@ -301,8 +300,8 @@ function SetupPage({ onSaved }: { onSaved: (s: SetupStatus) => void }) {
     <div style={{ maxWidth: 560 }}>
       <div style={headerStyle}><h1 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>Setup</h1></div>
       <section aria-label="Tutorial" style={{ marginBottom: 20, padding: 16, border: '1px solid var(--accent)', borderRadius: 8, background: 'var(--bg-surface)' }}>
-        <h2 style={{ fontSize: 15, fontWeight: 600, margin: '0 0 6px' }}>New here? Watch the 3-minute tutorial</h2>
-        <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 12px' }}>See how to review a vendor profile and change prompts and rules, with narration.</p>
+        <h2 style={{ fontSize: 15, fontWeight: 600, margin: '0 0 6px' }}>New here? Watch the tutorial</h2>
+        <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 12px' }}>See how to edit prompts and rules and review the changes before they go live.</p>
         <button type="button" style={ghostButton} aria-expanded={watching} onClick={() => setWatching(on => !on)}><Eye size={14} />{watching ? 'Hide tutorial' : 'Watch tutorial'}</button>
         {/* Plays here rather than navigating, so keys typed below are not lost. */}
         {watching && <video controls autoPlay preload="metadata" src={TUTORIAL_VIDEO} style={{ display: 'block', width: '100%', marginTop: 12, borderRadius: 8, border: '1px solid var(--border)' }}>Your browser can't play this video.</video>}
@@ -366,11 +365,6 @@ function SetupPage({ onSaved }: { onSaved: (s: SetupStatus) => void }) {
         <h2 style={{ fontSize: 15, fontWeight: 600, margin: '0 0 6px' }}>Prompts &amp; rules</h2>
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 12px' }}>Add products, update sales rules, or edit the prompts used in future briefs.</p>
         <button type="button" style={ghostButton} onClick={() => navigate('/setup/research')}>Open editor</button>
-      </section>
-      <section style={{ marginTop: 12, padding: 16, border: '1px solid var(--border)', borderRadius: 8, background: 'var(--bg-surface)' }}>
-        <h2 style={{ fontSize: 15, fontWeight: 600, margin: '0 0 6px' }}>Onboarding drafts</h2>
-        <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 12px' }}>Review a vendor profile generated from public sources, then sign it off before it is installed.</p>
-        <button type="button" style={ghostButton} onClick={() => navigate('/setup/onboarding')}>Review drafts</button>
       </section>
     </div>
   );
@@ -613,8 +607,6 @@ export default function LocalApp() {
       <Routes>
         <Route path="/setup" element={<SetupPage onSaved={setSetup} />} />
         <Route path="/setup/research" element={<ResearchEditor />} />
-        <Route path="/setup/onboarding" element={<OnboardingList />} />
-        <Route path="/setup/onboarding/:id" element={<OnboardingDetail />} />
         <Route path="/tutorial" element={<TutorialPage />} />
         <Route path="/feedback" element={feedbackAvailable === null ? null : feedbackAvailable ? <Feedback /> : <Navigate to="/briefs" replace />} />
         <Route path="/submit" element={<SubmitPage ready={setup.ready} domainCheck={setup.domain_check === true} />} />
