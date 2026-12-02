@@ -10,7 +10,7 @@ import ProgressBar from '../components/ProgressBar';
 import TableSkeleton from '../components/TableSkeleton';
 import usePageTitle from '../hooks/usePageTitle';
 import useWindowWidth from '../hooks/useWindowWidth';
-import { FileText, RefreshCw, Eye, Clock, Trash2, RotateCcw } from 'lucide-react';
+import { FileText, Eye, Clock, Trash2 } from 'lucide-react';
 import {
   fetchQueueStatus, queueShortLabel, queueShortTitle, queueProgress,
   type QueueStatus,
@@ -130,6 +130,18 @@ function IcpBadge({ score }: { score: string | null }) {
   );
 }
 
+function RunFailureReason({ status, error_message }: Pick<Run, 'status' | 'error_message'>) {
+  if (status !== 'failed' || !error_message) return null;
+  return (
+    <p style={{
+      margin: '4px 0 8px', fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5,
+      maxWidth: '30ch', overflowWrap: 'anywhere',
+    }}>
+      {error_message}
+    </p>
+  );
+}
+
 export default function MyBriefs() {
   usePageTitle('My Briefs');
   const { session, userProfile } = useAuth();
@@ -138,15 +150,12 @@ export default function MyBriefs() {
   const [runs, setRuns] = useState<Run[]>([]);
   const [loading, setLoading] = useState(true);
   const [healthOk, setHealthOk] = useState(true);
-  const [retrying, setRetrying] = useState<string | null>(null);
   const [progressMap, setProgressMap] = useState<Record<string, { step: number; total: number; module: string | null; pct: number }>>({});
   // Live queue status per queued run, keyed by run id. Never read from the row:
   // `runs.queue_position` has never been written (0 of 346 rows), which is why
   // every queued run rendered "Position #?".
   const [queueMap, setQueueMap] = useState<Record<string, QueueStatus>>({});
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
-  const [rerunConfirm, setRerunConfirm] = useState<string | null>(null);
-  const [rerunning, setRerunning] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
 
   const fetchRuns = useCallback(async () => {
@@ -308,19 +317,6 @@ export default function MyBriefs() {
     return () => clearInterval(interval);
   }, [hasActive, fetchRuns]);
 
-  const handleRetry = async (runId: string) => {
-    if (!session) return;
-    setRetrying(runId);
-    try {
-      await workerFetch('/retry', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ run_id: runId }),
-      });
-    } catch { /* handled by realtime */ }
-    setRetrying(null);
-  };
-
   const handleDelete = async (runId: string) => {
     if (!session) return;
     try {
@@ -334,33 +330,6 @@ export default function MyBriefs() {
       setDeleteConfirm(null);
     } catch (err: any) {
       alert('Delete failed: ' + err.message);
-    }
-  };
-
-  const handleRerun = async (run: Run) => {
-    if (!session || !run.url) return;
-    setRerunning(run.id);
-    try {
-      const res = await workerFetch('/submit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          company: run.company,
-          url: run.url,
-          include_contacts: true,
-          market: run.market || 'auto',
-          fresh: true,
-        }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: 'Re-run failed' }));
-        alert(err.error || 'Re-run failed');
-      }
-      setRerunConfirm(null);
-    } catch (err: any) {
-      alert('Re-run failed: ' + err.message);
-    } finally {
-      setRerunning(null);
     }
   };
 
@@ -407,15 +376,6 @@ export default function MyBriefs() {
         <div style={{ textAlign: 'center', padding: '80px 0' }}>
           <FileText size={32} style={{ color: 'var(--text-tertiary)', marginBottom: 12 }} />
           <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--text-secondary)', marginBottom: 4 }}>No briefs yet</div>
-          <div style={{ fontSize: 13, color: 'var(--text-tertiary)', marginBottom: 16 }}>Submit your first research request to get started.</div>
-          <button
-            onClick={() => navigate('/submit')}
-            style={{ background: 'var(--accent)', color: '#fff', padding: '6px 14px', fontSize: 13, fontWeight: 500, borderRadius: 6, border: 'none', transition: 'background 120ms' }}
-            onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--accent-hover)')}
-            onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--accent)')}
-          >
-            Submit request
-          </button>
         </div>
       ) : isMobile ? (
           /* ─── Mobile: Card list ─── */
@@ -466,20 +426,9 @@ export default function MyBriefs() {
                       {queueShortLabel(queueViewFor(run, queueMap))}
                     </span>
                   )}
-                  {run.status === 'failed' && (
-                    <button
-                      onClick={() => handleRetry(run.id)}
-                      disabled={retrying === run.id}
-                      style={{
-                        display: 'inline-flex', alignItems: 'center', gap: 4,
-                        background: 'transparent', color: 'var(--text-secondary)', border: '1px solid var(--border-strong)',
-                        padding: '2px 8px', fontSize: 12, borderRadius: 6, opacity: retrying === run.id ? 0.4 : 1,
-                      }}
-                    >
-                      <RefreshCw size={12} /> Retry
-                    </button>
-                  )}
                 </div>
+
+                <RunFailureReason status={run.status} error_message={run.error_message} />
 
                 {/* Progress bar if running */}
                 {run.status === 'running' && progressMap[run.id] && (
@@ -498,17 +447,6 @@ export default function MyBriefs() {
                       color: 'var(--text-secondary)', cursor: 'pointer',
                     }}>
                       <Eye size={18} />
-                    </button>
-                  )}
-                  {userProfile?.role === 'admin' && run.status === 'complete' && run.url && (
-                    <button onClick={() => setRerunConfirm(run.id)} title="Re-run" disabled={rerunning === run.id} style={{
-                      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                      width: 36, height: 36, borderRadius: 8,
-                      background: 'transparent', border: '0.5px solid var(--border-strong)',
-                      color: 'var(--text-secondary)', cursor: 'pointer',
-                      opacity: rerunning === run.id ? 0.3 : 1,
-                    }}>
-                      <RotateCcw size={18} />
                     </button>
                   )}
                   {userProfile?.role === 'admin' && (
@@ -584,24 +522,8 @@ export default function MyBriefs() {
                             Position {queueShortLabel(queueViewFor(run, queueMap))}
                           </span>
                         )}
-                        {run.status === 'failed' && (
-                          <button
-                            onClick={() => handleRetry(run.id)}
-                            disabled={retrying === run.id}
-                            title={run.error_message || 'Retry this run'}
-                            style={{
-                              display: 'inline-flex', alignItems: 'center', gap: 4,
-                              background: 'transparent', color: 'var(--text-secondary)', border: '1px solid var(--border-strong)',
-                              padding: '2px 8px', fontSize: 12, borderRadius: 6, opacity: retrying === run.id ? 0.4 : 1,
-                            }}
-                            onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--bg-elevated)'; e.currentTarget.style.color = 'var(--text-primary)'; }}
-                            onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-secondary)'; }}
-                          >
-                            <RefreshCw size={12} />
-                            Retry
-                          </button>
-                        )}
                       </div>
+                      <RunFailureReason status={run.status} error_message={run.error_message} />
                       {run.status === 'running' && progressMap[run.id] && (
                         <div style={{ marginTop: 6, minWidth: 140 }}>
                           <ProgressBar {...progressMap[run.id]} />
@@ -630,25 +552,6 @@ export default function MyBriefs() {
                             onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-secondary)'; }}
                           >
                             <Eye size={18} />
-                          </button>
-                        )}
-                        {userProfile?.role === 'admin' && run.status === 'complete' && run.url && (
-                          <button
-                            onClick={() => setRerunConfirm(run.id)}
-                            title="Re-run with fresh data"
-                            disabled={rerunning === run.id}
-                            style={{
-                              display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                              width: 36, height: 36, borderRadius: 8,
-                              background: 'transparent', border: '0.5px solid var(--border-strong)',
-                              color: 'var(--text-secondary)', cursor: 'pointer', transition: 'all 100ms',
-                              opacity: rerunning === run.id ? 0.3 : 1,
-                              pointerEvents: rerunning === run.id ? 'none' : 'auto',
-                            }}
-                            onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-elevated)'; e.currentTarget.style.color = 'var(--text-primary)'; }}
-                            onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-secondary)'; }}
-                          >
-                            <RotateCcw size={18} />
                           </button>
                         )}
                         {userProfile?.role === 'admin' && (
@@ -718,53 +621,6 @@ export default function MyBriefs() {
           </div>
         </div>
       )}
-
-      {/* Re-run confirmation modal */}
-      {rerunConfirm && (() => {
-        const run = runs.find(r => r.id === rerunConfirm);
-        return (
-          <div style={{
-            position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            zIndex: 300,
-          }} onClick={() => setRerunConfirm(null)}>
-            <div onClick={e => e.stopPropagation()} style={{
-              background: 'var(--bg-surface)', border: '1px solid var(--border)',
-              borderRadius: 8, padding: 24, width: 360,
-            }}>
-              <div style={{ fontWeight: 500, marginBottom: 8 }}>Re-run with fresh data?</div>
-              <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 20, lineHeight: 1.5 }}>
-                This will re-run the pipeline for <strong>{run?.company}</strong> without using cached data. This uses 1 credit.
-              </div>
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                <button
-                  onClick={() => setRerunConfirm(null)}
-                  style={{
-                    background: 'transparent', border: '1px solid var(--border-strong)',
-                    color: 'var(--text-secondary)', padding: '6px 14px',
-                    fontSize: 13, borderRadius: 6, cursor: 'pointer',
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={() => run && handleRerun(run)}
-                  disabled={rerunning === rerunConfirm}
-                  style={{
-                    background: 'var(--accent)', border: 'none',
-                    color: '#fff', padding: '6px 14px',
-                    fontSize: 13, borderRadius: 6, cursor: 'pointer',
-                    fontWeight: 500,
-                    opacity: rerunning === rerunConfirm ? 0.4 : 1,
-                  }}
-                >
-                  {rerunning === rerunConfirm ? 'Submitting...' : 'Re-run'}
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
     </Layout>
   );
 }

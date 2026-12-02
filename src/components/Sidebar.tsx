@@ -4,7 +4,7 @@ import { Send, FileText, Users, Shield, LogOut, Map, Sun, Moon } from 'lucide-re
 import { useTheme } from '../context/ThemeContext';
 
 const navItems = [
-  { path: '/submit', label: 'Submit', icon: Send },
+  { path: '/submit', label: 'Desktop App', icon: Send },
   { path: '/my-briefs', label: 'My Briefs', icon: FileText },
   { path: '/territory', label: 'Territory', icon: Map },
   { path: '/team-view', label: 'Team View', icon: Users, role: 'manager' as const },

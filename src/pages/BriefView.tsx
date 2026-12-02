@@ -8,7 +8,7 @@ import Layout from '../components/Layout';
 import TableSkeleton from '../components/TableSkeleton';
 import usePageTitle from '../hooks/usePageTitle';
 import useWindowWidth from '../hooks/useWindowWidth';
-import { ArrowLeft, FileText, X, ChevronDown, ExternalLink, Send, Trash2, Activity, RefreshCw, Paperclip, ClipboardList, Copy, Check, MoreHorizontal, Mail } from 'lucide-react';
+import { ArrowLeft, FileText, X, ChevronDown, ExternalLink, Send, Trash2, Activity, Paperclip, ClipboardList, Copy, Check, MoreHorizontal, Mail } from 'lucide-react';
 import { isMeaningfulFeedback } from '../lib/feedback';
 import { ClaimAuditBanner, useClaimAuditFindings } from '../components/ClaimAudit';
 import { SELLER } from '../lib/deployment';
@@ -3433,10 +3433,6 @@ export default function BriefView() {
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [runningEnglish, setRunningEnglish] = useState(false);
-  const [englishSubmitted, setEnglishSubmitted] = useState(false);
-  const [rerendering, setRerendering] = useState(false);
-  const [rerenderDone, setRerenderDone] = useState(false);
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [mobileActionsOpen, setMobileActionsOpen] = useState(false);
   const overflowRef = useRef<HTMLDivElement>(null);
@@ -3463,20 +3459,6 @@ export default function BriefView() {
   const reviewFileInputRef = useRef<HTMLInputElement>(null);
 
 
-  const handleRunInEnglish = async () => {
-    if (!session || !run) return;
-    setRunningEnglish(true);
-    try {
-      await workerFetch('/submit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ company: run.company, url: run.url, market: 'en' }),
-      });
-      setEnglishSubmitted(true);
-    } catch { /* ignore */ }
-    finally { setRunningEnglish(false); }
-  };
-
   const handleDownloadPdf = async () => {
     if (!run?.id || pdfLoading) return;
     setPdfLoading(true);
@@ -3502,23 +3484,6 @@ export default function BriefView() {
     } catch (err: any) {
       alert('Delete failed: ' + err.message);
     } finally { setDeleting(false); }
-  };
-
-  const handleRegeneratePdf = async () => {
-    if (!session || !run) return;
-    setRerendering(true);
-    try {
-      const res = await workerFetch(`/regenerate-pdf/${run.id}`, { method: 'POST' });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: 'Re-render failed' }));
-        alert(err.error || 'Re-render failed');
-        return;
-      }
-      setRerenderDone(true);
-      setTimeout(() => setRerenderDone(false), 3000);
-    } catch (err: any) {
-      alert('Re-render failed: ' + err.message);
-    } finally { setRerendering(false); }
   };
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -4027,7 +3992,7 @@ export default function BriefView() {
         <div style={{
           background: 'var(--brief-card)',
           borderBottom: `1px solid ${COLORS.border}`,
-          margin: isMobile ? '-16px -16px 16px' : '-32px -40px 24px',
+          margin: isMobile ? '0 -16px 16px' : '0 -40px 24px',
         }}>
           <div style={{ padding: isMobile ? '16px 16px 14px' : '32px 40px 20px' }}>
             {/* Back link */}
@@ -4213,27 +4178,6 @@ export default function BriefView() {
                           ? `${LANGUAGE_FLAGS[run.market]} Download PDF` : 'Download PDF')}
                       </button>
                     )}
-                    {run.market && run.market !== 'en' && run.market !== 'auto' && !englishSubmitted && (
-                      <button onClick={() => { handleRunInEnglish(); setOverflowOpen(false); }} disabled={runningEnglish}
-                        style={{
-                          display: 'flex', alignItems: 'center', gap: 8, width: '100%',
-                          padding: '10px 14px', fontSize: 13, color: COLORS.secondary,
-                          background: 'none', border: 'none', cursor: 'pointer',
-                          fontFamily: FONTS.sans, borderBottom: `1px solid ${COLORS.borderLight}`,
-                          textAlign: 'left',
-                        }}>
-                        {'\u{1F1EC}\u{1F1E7}'} {runningEnglish ? 'Submitting\u2026' : 'Run in English'}
-                      </button>
-                    )}
-                    {englishSubmitted && (
-                      <div style={{
-                        display: 'flex', alignItems: 'center', gap: 8,
-                        padding: '10px 14px', fontSize: 13, color: '#065f46',
-                        fontFamily: FONTS.sans, borderBottom: `1px solid ${COLORS.borderLight}`,
-                      }}>
-                        {'\u{1F1EC}\u{1F1E7}'} English run submitted
-                      </div>
-                    )}
                     {userProfile?.role === 'admin' && run.debug_events_url && (
                       <a href={`/AccountResearcherPortal/debug/${run.id}`}
                         onClick={() => setOverflowOpen(false)}
@@ -4245,21 +4189,6 @@ export default function BriefView() {
                         }}>
                         <Activity size={14} /> Debug
                       </a>
-                    )}
-                    {userProfile?.role === 'admin' && run.status === 'complete' && (
-                      <button onClick={() => { handleRegeneratePdf(); setOverflowOpen(false); }}
-                        disabled={rerendering || rerenderDone}
-                        style={{
-                          display: 'flex', alignItems: 'center', gap: 8, width: '100%',
-                          padding: '10px 14px', fontSize: 13,
-                          color: rerenderDone ? '#065f46' : COLORS.secondary,
-                          background: 'none', border: 'none', cursor: 'pointer',
-                          fontFamily: FONTS.sans, borderBottom: `1px solid ${COLORS.borderLight}`,
-                          textAlign: 'left', opacity: rerendering ? 0.6 : 1,
-                        }}>
-                        <RefreshCw size={14} style={rerendering ? { animation: 'spin 1s linear infinite' } : undefined} />
-                        {rerendering ? 'Re-rendering\u2026' : rerenderDone ? 'Dispatched!' : 'Re-render PDF'}
-                      </button>
                     )}
                     {userProfile?.role === 'admin' && (
                       <>
