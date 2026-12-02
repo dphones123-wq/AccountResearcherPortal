@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useStatus } from '../context/StatusContext';
-import Layout from '../components/Layout';
 import Banner from '../components/Banner';
 import AccountSearch, { type AccountSelection } from '../components/AccountSearch';
 import SubmitConfirmation, { type SubmittedRun } from '../components/SubmitConfirmation';
@@ -12,11 +11,10 @@ import {
   overrideLanguage, acceptSuggestion, declineSuggestion,
 } from '../lib/language-detect';
 import { getDomainCheck } from '../lib/preview-settings';
-import usePageTitle from '../hooks/usePageTitle';
 import useWindowWidth from '../hooks/useWindowWidth';
 
 /**
- * Submit — the one page that spends a credit and dispatches a run.
+ * Retired hosted submission form, kept for the screenshot harness and tests.
  *
  * Free-text company and website entry was removed on 2026-08-26. It had been the
  * production path for all 259 briefs ever generated, every one of which resolved
@@ -93,20 +91,10 @@ interface BannerState {
 // while '.dk' and '.fi' have been in the detection map the whole time. A
 // detected language the select cannot render leaves it showing nothing.
 
-export default function Submit() {
-  usePageTitle('Submit');
-  return (
-    <Layout>
-      <SubmitBody />
-    </Layout>
-  );
-}
-
 interface BodyProps {
   /**
    * Injectable so the screenshot harness drives the picker off fixtures rather
-   * than the live endpoint. Undefined on the route above, which is what makes the
-   * page people use the real one.
+   * than the live endpoint.
    */
   fetcher?: typeof workerFetch;
   /** Pre-seeded selection, for the harness only. */

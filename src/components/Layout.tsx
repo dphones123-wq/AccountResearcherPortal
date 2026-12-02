@@ -5,17 +5,22 @@ import BottomTabBar from './BottomTabBar';
 import MobileTopBar from './MobileTopBar';
 import Banner from './Banner';
 import StatusBanner from './StatusBanner';
+import DecommissionNotice from './DecommissionNotice';
 import useWindowWidth from '../hooks/useWindowWidth';
 
 const ROUTE_TITLES: Record<string, string> = {
-  '/submit': 'Submit',
+  '/submit': 'Desktop App',
   '/my-briefs': 'My Briefs',
   '/territory': 'Territory',
   '/team-view': 'Team View',
   '/admin': 'Admin',
 };
 
-export default function Layout({ children, bgColor }: { children: React.ReactNode; bgColor?: string }) {
+export default function Layout({ children, bgColor, showDecommissionNotice = true }: {
+  children: React.ReactNode;
+  bgColor?: string;
+  showDecommissionNotice?: boolean;
+}) {
   const { authError, signOut, isImpersonating, userProfile, stopImpersonating } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -72,6 +77,7 @@ export default function Layout({ children, bgColor }: { children: React.ReactNod
             </button>
           </Banner>
         )}
+        {showDecommissionNotice && <DecommissionNotice />}
         {children}
       </main>
       {isMobile && <BottomTabBar />}

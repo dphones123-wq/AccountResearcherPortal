@@ -167,21 +167,13 @@ export function AccountSearchPreviewBody({
         </span>
       </div>
 
-      {/* Says out loud that this is not a preview of something unreleased.
-          Without it, an admin landing here reads the picker as pending — and the
-          one thing they might then do is go and check whether Submit still has
-          the old fields, which it does not. Neutral rather than a success
-          colour: this is orientation, not an announcement. */}
       <div style={{
         marginBottom: 16, padding: '9px 12px', borderRadius: 6,
         border: '1px solid var(--border)', background: 'var(--bg-surface)',
         fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.6,
       }}>
-        <strong style={{ fontWeight: 500, color: 'var(--text-primary)' }}>Live on Submit.</strong>{' '}
-        This component is the Company field on <code>/submit</code> as of 26 Aug 2026;
-        free-text company and website entry is gone from that page. This route stays as the
-        review harness — it spends no credit and dispatches nothing — and it does not show
-        Submit's own submit gate.
+        <strong style={{ fontWeight: 500, color: 'var(--text-primary)' }}>Account picker preview only.</strong>{' '}
+        Hosted submissions are no longer available. This preview does not start research sessions.
       </div>
 
       {/* The advisory-check switch used to be here. It is now on by default and
