@@ -52,7 +52,7 @@ const FREE_BRIEF_ALLOWANCE = {
 
 const KEY_HELP: Record<KeyName, { url: string; hint: string; question: string; about: React.ReactNode }> = {
   OPENAI_API_KEY: {
-    url: 'https://platform.openai.com/api-keys', hint: 'Runs the research and writing.', question: 'What is this for?',
+    url: 'https://app.opal.dev/search', hint: 'In Opal, request “Access to OpenAI API Platform”, then create a key.', question: 'What is this for?',
     about: <>
       <p>Does the research reading and writes the brief.</p>
       <p><b>Cost:</b> {FREE_BRIEF_ALLOWANCE.providers.OpenAI}</p>

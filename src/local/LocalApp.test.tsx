@@ -33,7 +33,7 @@ test('first-run Setup shows the free brief allowance alongside the API key field
   expect(within(allowance).getByText(/send alerts but don’t stop charges/)).toBeTruthy();
 });
 
-test('Setup links Parallel directly to its API Keys tab', async () => {
+test('Setup links OpenAI to Figma’s Opal and Parallel to its API Keys tab', async () => {
   const setup: SetupStatus = {
     backend: 'macos',
     ready: false,
@@ -50,6 +50,8 @@ test('Setup links Parallel directly to its API Keys tab', async () => {
   render(<MemoryRouter initialEntries={['/setup']}><LocalApp /></MemoryRouter>);
 
   const links = await screen.findAllByRole('link', { name: 'Get a key' });
+  expect(links[0].getAttribute('href')).toBe('https://app.opal.dev/search');
+  expect(links[0].parentElement?.textContent).toContain('In Opal, request “Access to OpenAI API Platform”, then create a key.');
   const parallel = links.find(link => link.getAttribute('href')?.startsWith('https://platform.parallel.ai'));
   expect(parallel?.getAttribute('href')).toBe('https://platform.parallel.ai/settings?tab=api-keys');
 });
