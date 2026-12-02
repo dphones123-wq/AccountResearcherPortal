@@ -59,8 +59,9 @@ export const saveKeys = (keys: Partial<Record<KeyName, string | null>>) =>
   call<SetupStatus>('/api/setup', { method: 'PUT', body: JSON.stringify(keys) });
 export const listJobs = () => call<{ jobs: LocalJob[]; active: string | null }>('/api/jobs');
 export const getJob = (id: string) => call<LocalJob>(`/api/jobs/${encodeURIComponent(id)}`);
-export const createJob = (job: { company: string; url: string; language: string }) =>
+export const createJob = (job: { company: string; url: string; language: string; account_id?: string; domain_confirmed?: boolean }) =>
   call<LocalJob>('/api/jobs', { method: 'POST', body: JSON.stringify(job) });
+export const searchLocalAccounts = (path: string, init?: RequestInit) => fetch(`/api${path}`, init);
 export const briefUrl = (id: string, download = false) => `/api/jobs/${encodeURIComponent(id)}/brief.pdf${download ? '?download=1' : ''}`;
 
 export interface LocalBriefData {

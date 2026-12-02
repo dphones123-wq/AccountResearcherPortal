@@ -57,6 +57,19 @@ test('keeps PDF-only history and failed brief loads readable rather than showing
   expect(await screen.findByText(/Cannot read saved brief data/)).toBeTruthy();
 });
 
+test('shows the installed snapshot date and measured ARR in the desktop whitespace section', async () => {
+  const pov_json = {
+    ...data.pov_json,
+    _meta: { whitespace_data_state: 'enriched', whitespace_data_as_of: '2026-12-02T10:30:12Z' },
+    whitespace_section: { current_arr: 432000, key_gaps: { governance_plus: { value: 129600 } } },
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ brief: { ...data, pov_json } }) })));
+  render(<BriefDocument id="job-123" />);
+  fireEvent.click(await screen.findByRole('button', { name: /Whitespace & Opportunity/ }));
+  expect(screen.getByText('Data as of 2026-12-02')).toBeTruthy();
+  expect(screen.getAllByText('$432,000').length).toBeGreaterThan(0);
+});
+
 test('completed local jobs open the in-app brief and expose an attachment download, not a PDF iframe', async () => {
   const job = { id: 'job-123', company: 'Acme', url: 'https://acme.example', status: 'complete', created_at: new Date().toISOString(), language: 'english' };
   vi.stubGlobal('fetch', vi.fn(async (path: string) => ({ ok: true, json: async () => path.endsWith('brief.json') ? { brief: data } : job })));

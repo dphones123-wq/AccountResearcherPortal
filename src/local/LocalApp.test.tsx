@@ -6,6 +6,33 @@ import type { SetupStatus } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
 
+test('submits a local snapshot account only after its ranked domain is confirmed', async () => {
+  const candidate = {
+    account_id: '0013u00001GP1HQAA1', name: 'Northstar Design Systems', website: 'https://northstar.example',
+    domains: ['design.northstar.example', 'northstar.example'], match: 'name_exact', rank_tier: 1,
+  };
+  const fetcher = vi.fn(async (path: string, _init?: RequestInit) => ({
+    ok: true, json: async () => path.startsWith('/api/account-search')
+      ? { candidates: [candidate], count: 1, no_match: false, interpreted_as: { kind: 'name', apex: null } }
+      : path === '/api/jobs' ? { id: 'demo-job' } : { ready: true },
+  }));
+  vi.stubGlobal('fetch', fetcher);
+  render(<MemoryRouter initialEntries={['/submit']}><LocalApp /></MemoryRouter>);
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Company' }), { target: { value: 'Northstar' } });
+  fireEvent.mouseDown(await screen.findByRole('option', { name: /Northstar Design Systems/ }));
+  const submit = screen.getByRole('button', { name: 'Run Research' }) as HTMLButtonElement;
+  expect(submit.disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm northstar.example' }));
+  expect(submit.disabled).toBe(false);
+  fireEvent.click(submit);
+  await waitFor(() => expect(fetcher.mock.calls.some(([path, init]) => path === '/api/jobs' && init?.method === 'POST')).toBe(true));
+  const posted = fetcher.mock.calls.find(([path, init]) => path === '/api/jobs' && init?.method === 'POST');
+  expect(JSON.parse(String(posted?.[1]?.body))).toEqual({
+    company: candidate.name, url: 'northstar.example', language: 'auto',
+    account_id: candidate.account_id, domain_confirmed: true,
+  });
+});
+
 test('first-run Setup shows the free brief allowance alongside the API key fields', async () => {
   const setup: SetupStatus = {
     backend: 'macos',

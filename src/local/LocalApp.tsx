@@ -5,6 +5,7 @@ import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 're
 import { Send, FileText, Settings, Sun, Moon, RefreshCw, Check, Eye, MessageSquare } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import Banner from '../components/Banner';
+import AccountSearch, { type AccountSelection } from '../components/AccountSearch';
 import StatusBadge from '../components/StatusBadge';
 import usePageTitle from '../hooks/usePageTitle';
 import useWindowWidth from '../hooks/useWindowWidth';
@@ -14,7 +15,7 @@ import BriefDocument from './BriefDocument';
 import { OnboardingDetail, OnboardingList } from './OnboardingReview';
 import { LANGUAGE_OPTIONS, detectLanguageFromUrl } from '../lib/language-detect';
 import {
-  getSetup, saveKeys, listJobs, getJob, createJob, briefUrl, supportsFeedback,
+  getSetup, saveKeys, listJobs, getJob, createJob, briefUrl, supportsFeedback, searchLocalAccounts,
   type SetupStatus, type LocalJob, type KeyName,
 } from './api';
 
@@ -374,20 +375,24 @@ function SetupPage({ onSaved }: { onSaved: (s: SetupStatus) => void }) {
 function SubmitPage({ ready }: { ready: boolean }) {
   usePageTitle('New brief');
   const navigate = useNavigate();
-  const [company, setCompany] = useState('');
-  const [url, setUrl] = useState('');
+  const [selection, setSelection] = useState<AccountSelection | null>(null);
   const [language, setLanguage] = useState('auto');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const detected = detectLanguageFromUrl(/^https?:\/\//.test(url) ? url : `https://${url}`);
-  const enabled = ready && !!company.trim() && !!url.trim() && !submitting;
+  const detected = selection?.domain ? detectLanguageFromUrl(`https://${selection.domain}`) : null;
+  const enabled = ready && !!selection?.domain && (selection.kind === 'new_prospect' || selection.domain_confirmed) && !submitting;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!enabled) return;
+    if (!enabled || !selection?.domain) return;
     setSubmitting(true); setError(null);
     try {
-      const job = await createJob({ company: company.trim(), url: url.trim(), language });
+      const job = await createJob({
+        company: selection.name, url: selection.domain, language,
+        ...(selection.kind === 'whitespace_account'
+          ? { account_id: selection.account_id, domain_confirmed: selection.domain_confirmed }
+          : {}),
+      });
       navigate(`/briefs/${job.id}`);
     } catch (err) {
       setError((err as Error).message);
@@ -406,13 +411,8 @@ function SubmitPage({ ready }: { ready: boolean }) {
       {error && <Banner type="error" style={{ marginBottom: 16 }}>{error}</Banner>}
       <form onSubmit={submit}>
         <div style={{ marginBottom: 16 }}>
-          <label htmlFor="company" style={labelStyle}>Company</label>
-          <input id="company" value={company} onChange={e => setCompany(e.target.value)} placeholder="Monzo" style={inputStyle} />
-        </div>
-        <div style={{ marginBottom: 16 }}>
-          <label htmlFor="website" style={labelStyle}>Website</label>
-          <input id="website" value={url} onChange={e => setUrl(e.target.value)} placeholder="monzo.com" style={inputStyle} />
-          <div style={hintStyle}>The company&apos;s own site. A parent, subsidiary or mail domain gives you a brief about the wrong company.</div>
+          <AccountSearch value={selection} onChange={setSelection} allowNewProspect domainCheck={false}
+            disabled={submitting} fetcher={searchLocalAccounts} />
         </div>
         <div style={{ marginBottom: 16 }}>
           <label htmlFor="language" style={labelStyle}>Language</label>
@@ -422,7 +422,7 @@ function SubmitPage({ ready }: { ready: boolean }) {
           </select>
         </div>
         <p style={{ ...hintStyle, marginBottom: 16 }}>
-          There is no whitespace book on this computer, so Figma usage shows as unknown in the brief.
+          Whitespace uses the snapshot shipped with this installer. If no account is selected, Figma usage is unknown.
         </p>
         <button type="submit" disabled={!enabled} style={{ ...primaryButton(enabled), width: '100%' }}>
           {submitting ? 'Starting...' : 'Run Research'}

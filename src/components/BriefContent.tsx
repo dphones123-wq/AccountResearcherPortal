@@ -2106,6 +2106,10 @@ function resolveWhitespaceState(pov: any): WsState {
 }
 
 /** The panel drawn when there are no figures to draw. Never null. */
+function WhitespaceDate({ asOf }: { asOf?: string }) {
+  return asOf ? <p style={{ color: COLORS.tertiary, fontSize: 12, margin: '0 0 12px' }}>Data as of {asOf.slice(0, 10)}</p> : null;
+}
+
 function WhitespaceNotice({ state, pov, market, feedbackNode }: {
   state: 'record_no_opportunity' | 'no_record' | 'unknown';
   pov: any; market?: string | null; feedbackNode?: React.ReactNode;
@@ -2117,9 +2121,11 @@ function WhitespaceNotice({ state, pov, market, feedbackNode }: {
     unknown: { heading: L.ws_unknown_heading, body: L.ws_unknown_body, accent: '#d97706' },
   }[state];
   const reason = pov?._meta?.whitespace_skip_reason;
+  const asOf = pov?._meta?.whitespace_data_as_of;
 
   return (
     <Section title={L.section_whitespace} accent={COLORS.purple} defaultOpen={false} feedbackNode={feedbackNode} market={market}>
+      <WhitespaceDate asOf={asOf} />
       <div style={{
         background: 'var(--brief-surface)',
         borderLeft: `3px solid ${COPY.accent}`,
@@ -2130,7 +2136,9 @@ function WhitespaceNotice({ state, pov, market, feedbackNode }: {
           {COPY.heading}
         </div>
         <div style={{ fontSize: 14, color: COLORS.body, lineHeight: 1.65 }}>
-          {COPY.body}
+          {state === 'no_record' && asOf
+            ? "No account record was selected from this installer's snapshot. ARR, seats and opportunity value are unknown."
+            : COPY.body}
         </div>
         {reason && (
           <div style={{ fontSize: 11, color: COLORS.faint, marginTop: 12, fontFamily: 'ui-monospace, monospace' }}>
@@ -2191,10 +2199,11 @@ function WhitespaceSection({ pov, feedbackNode, market }: { pov: any; feedbackNo
 
   return (
     <Section title={L.section_whitespace} accent={COLORS.purple} defaultOpen={false} feedbackNode={feedbackNode} market={market}>
+      <WhitespaceDate asOf={pov?._meta?.whitespace_data_as_of} />
       {/* Metrics row */}
       <div style={{ display: 'flex', gap: 10, marginBottom: 18, flexWrap: 'wrap' }}>
         {[
-          { label: L.ws_current_arr, value: fmtDollar(ws.current_arr) },
+          { label: L.ws_current_arr, value: ws.current_arr == null && pov?._meta?.whitespace_data_as_of ? '—' : fmtDollar(ws.current_arr) },
           { label: L.ws_total_whitespace, value: fmtDollar(totalWhitespace) },
           { label: L.ws_yoy_growth, value: ws.arr_growth_yoy || '—' },
         ].map((m, i) => (
