@@ -1325,9 +1325,9 @@ function extractEmployeesFromProse(...texts: (string | undefined | null)[]): str
 
 /* extractDesignOrgFromProse removed — Design Org metric replaced by ARR/Whitespace in MetricsBar */
 
-export function MetricsBar({ pov, isMobile }: { pov: any; hooksData?: any; personas?: any; isMobile?: boolean }) {
+export function MetricsBar({ pov, isMobile, revenueHeadline }: { pov: any; hooksData?: any; personas?: any; isMobile?: boolean; revenueHeadline?: string | null }) {
   // Try structured fields first, then extract from prose
-  const revenue = pov?.overview?.revenue || pov?.about?.revenue
+  const revenue = revenueHeadline !== undefined ? revenueHeadline : pov?.overview?.revenue || pov?.about?.revenue
     || extractMetricFromProse(pov?.about?.how_they_make_money, pov?.about?.what_they_do);
   const employees = pov?.overview?.employees
     || pov?.about?.employees
@@ -1424,7 +1424,7 @@ function IcpSection({ pov, sources, onCitationClick, market }: { pov: any; sourc
 /*  Section: About                                                     */
 /* ------------------------------------------------------------------ */
 
-function PulledNumbers({ pov }: { pov: any }) {
+function PulledNumbers({ pov, revenueHeadline }: { pov: any; revenueHeadline?: string | null }) {
   // Try to extract key numbers from the POV data
   const nums: { value: string; label: string }[] = [];
 
@@ -1432,7 +1432,7 @@ function PulledNumbers({ pov }: { pov: any }) {
   const overview = pov?.overview || {};
 
   // Structured fields first
-  const rev = about.revenue || overview.revenue;
+  const rev = revenueHeadline !== undefined ? revenueHeadline : about.revenue || overview.revenue;
   if (rev) nums.push({ value: typeof rev === 'number' ? `$${rev.toLocaleString()}` : rev, label: 'Revenue' });
 
   const emp = about.employees || overview.employees || overview.headcount || about.headcount;
@@ -1454,7 +1454,7 @@ function PulledNumbers({ pov }: { pov: any }) {
     nums.push({ value: String(about.founded || overview.founded), label: 'Founded' });
 
   // Prose extraction fallback — runs when structured fields are empty
-  if (nums.filter(n => n.label === 'Revenue').length === 0) {
+  if (revenueHeadline === undefined && !rev) {
     const about = pov?.about || {};
     const revExtracted = extractMetricFromProse(
       about.how_they_make_money, about.what_they_do, about.who_they_are
@@ -1515,9 +1515,9 @@ function stripMarkdownHeaders(text: string): string {
     .trim();
 }
 
-function AboutSection({ pov, sources, feedbackNode, onCitationClick, market }: { pov: any; sources: any[]; feedbackNode?: React.ReactNode; onCitationClick?: (i: number, src: any, e: React.MouseEvent) => void; market?: string | null }) {
-  const about = pov?.about;
-  if (!about) return null;
+function AboutSection({ pov, sources, feedbackNode, onCitationClick, market, revenueHeadline }: { pov: any; sources: any[]; feedbackNode?: React.ReactNode; onCitationClick?: (i: number, src: any, e: React.MouseEvent) => void; market?: string | null; revenueHeadline?: string | null }) {
+  if (!pov?.about && !revenueHeadline) return null;
+  const about = pov?.about || {};
   const L = getLabels(market);
 
   const cleanWhatTheyDo = about.what_they_do ? stripMarkdownHeaders(about.what_they_do) : null;
@@ -1530,7 +1530,7 @@ function AboutSection({ pov, sources, feedbackNode, onCitationClick, market }: {
       )}
 
       {/* Pulled numbers */}
-      <PulledNumbers pov={pov} />
+      <PulledNumbers pov={pov} revenueHeadline={revenueHeadline} />
 
       {/* what_they_do prose (only content before ## headers, if who_they_are already shown) */}
       {about.who_they_are && cleanWhatTheyDo && (
@@ -3217,10 +3217,11 @@ function SourcesSection({ pov, market }: { pov: any; market?: string | null }) {
 /*  Run History                                                        */
 /* ------------------------------------------------------------------ */
 
-export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole, market }: {
+export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole, market, revenueHeadline }: {
   pov: any; personas: any; hooksData?: any; valuePyramid?: any;
   userRole?: string;
   market?: string | null;
+  revenueHeadline?: string | null;
 }) {
   const allSources = pov?.sources_used || [];
   void ProofPointsSection; // Retained but removed from render tree (2026-04-01 reframe)
@@ -3255,7 +3256,7 @@ export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole,
       )}
 
       {/* 2. About */}
-      <AboutSection pov={pov} sources={allSources} onCitationClick={onCitationClick} market={market} />
+      <AboutSection pov={pov} sources={allSources} onCitationClick={onCitationClick} market={market} revenueHeadline={revenueHeadline} />
 
       {/* 2.5. Organisational Structure */}
       <OrgStructureSection pov={pov} market={market} />
