@@ -11,6 +11,7 @@ import usePageTitle from '../hooks/usePageTitle';
 import useWindowWidth from '../hooks/useWindowWidth';
 import ResearchEditor from './ResearchEditor';
 import Feedback from './Feedback';
+import Changelog from './Changelog';
 import BriefDocument from './BriefDocument';
 import TutorialPage, { LEGACY_TUTORIAL_VIDEO } from './TutorialPage';
 import { confirmedDomain } from '../lib/submission';
@@ -180,6 +181,7 @@ const NAV = [
   { path: '/setup', label: 'Setup', icon: Settings },
   { path: '/tutorial', label: 'Tutorial', icon: Eye },
   { path: '/feedback', label: 'Feedback', icon: MessageSquare },
+  { path: '/changelog', label: 'What’s new', icon: FileText },
 ];
 
 function LocalLayout({ children, feedbackAvailable }: { children: React.ReactNode; feedbackAvailable: boolean }) {
@@ -604,6 +606,7 @@ export default function LocalApp() {
         <Route path="/setup" element={<SetupPage onSaved={setSetup} />} />
         <Route path="/setup/research" element={<ResearchEditor />} />
         <Route path="/tutorial" element={<TutorialPage />} />
+        <Route path="/changelog" element={<Changelog />} />
         <Route path="/feedback" element={feedbackAvailable === null ? null : feedbackAvailable ? <Feedback /> : <Navigate to="/briefs" replace />} />
         <Route path="/submit" element={<SubmitPage ready={setup.ready} domainCheck={setup.domain_check === true} snapshot={setup.whitespace_snapshot} />} />
         <Route path="/briefs" element={<BriefsPage />} />

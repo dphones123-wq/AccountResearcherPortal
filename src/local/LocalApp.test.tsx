@@ -375,5 +375,5 @@ test('Setup points new users to the narrated tutorial, which plays in the app', 
   expect(screen.getByRole('heading', { name: 'Setup' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Tutorial' }));
   await screen.findByRole('heading', { name: /^Tutorial/ });
-  expect(container.querySelector('video')?.getAttribute('src')).toMatch(/tutorial\/guided-review\.mp4$/);
+  await waitFor(() => expect(container.querySelector('video')?.getAttribute('src')).toMatch(/tutorial\/guided-review\.mp4$/));
 });

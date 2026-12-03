@@ -2,10 +2,12 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, Link, RouterProvider } from 'react-router-dom';
 import Feedback from './Feedback';
+vi.mock('./FeedbackRequests', () => ({ default: () => null }));
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const status = { configured: true, app_version: '1.0.3', macos_version: '26.1' };
+const receipt = { sent: true, feedback_id: 'b71a62d8-b4a0-4f57-91c9-39de38bf7413', status: 'received' };
 function renderFeedback() {
   if (!HTMLDialogElement.prototype.showModal) HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   const router = createMemoryRouter([
@@ -14,7 +16,7 @@ function renderFeedback() {
   ]);
   return render(<RouterProvider router={router} />);
 }
-function mockApi(submit: (input: Record<string, unknown>) => unknown = () => ({ sent: true }), config = status) {
+function mockApi(submit: (input: Record<string, unknown>) => unknown = () => receipt, config = status) {
   const fetcher = vi.fn(async (_path: string, init?: RequestInit) => ({
     ok: true, json: async () => init?.method === 'POST' ? submit(JSON.parse(String(init.body))) : config,
   }));
@@ -36,6 +38,8 @@ test('sends only explicit user input; versions come from server, not browser gue
   expect(post[0]).toBe('/api/feedback');
   expect(JSON.parse(String(post[1]?.body))).toEqual({ type: 'bug', message: 'The app stopped responding.' });
   expect(post[1]?.headers).not.toHaveProperty('Authorization');
+  expect(new Headers(post[1]?.headers).get('Idempotency-Key')).toMatch(/^[a-f0-9-]{36}$/);
+  expect(screen.getByText(receipt.feedback_id)).toBeTruthy();
 });
 
 test('switches to feature requests and requires a message', async () => {
@@ -58,6 +62,31 @@ test('retains the draft on server failure and allows a successful retry', async 
   expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Please sign in again.');
   expect(screen.getByRole('textbox', { name: 'What happened?' })).toHaveProperty('value', 'The app stopped responding.');
   expect(screen.getByRole('button', { name: 'Send feedback' })).toHaveProperty('disabled', false);
+});
+
+test('acknowledges legacy local-server delivery without inventing a reference or inviting a duplicate', async () => {
+  mockApi(() => ({ sent: true })); renderFeedback(); await fill();
+  fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }));
+  expect(await screen.findByText('Thanks — your feedback was sent.')).toBeTruthy();
+  expect(screen.getByText('Your message was delivered. Update Account Researcher to track future requests here.')).toBeTruthy();
+  expect(screen.queryByText('Reference:', { exact: false })).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('retries an unchanged draft with the same idempotency key and starts a new key after edits', async () => {
+  const fetcher = vi.fn(async (_path: string, init?: RequestInit) => ({
+    ok: init?.method !== 'POST', json: async () => init?.method === 'POST' ? { error: 'Temporary failure.' } : status,
+  }));
+  vi.stubGlobal('fetch', fetcher); renderFeedback(); await fill();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }));
+    await screen.findByRole('alert');
+  }
+  const keys = () => fetcher.mock.calls.filter(([, init]) => init?.method === 'POST').map(([, init]) => new Headers(init?.headers).get('Idempotency-Key'));
+  expect(keys()).toHaveLength(2); expect(keys()[0]).toBe(keys()[1]);
+  fireEvent.change(screen.getByRole('textbox', { name: 'What happened?' }), { target: { value: 'A different report.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send feedback' })); await screen.findByRole('alert');
+  expect(keys()[2]).not.toBe(keys()[0]);
 });
 
 test('optional attachment is opt-in, removable, size/type limited and included only when chosen', async () => {

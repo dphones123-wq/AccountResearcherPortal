@@ -49,9 +49,11 @@ export class LocalApiError extends Error {
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers = new Headers(init?.headers);
+  if (init?.body) headers.set('Content-Type', 'application/json');
   const res = await fetch(path, {
     ...init,
-    headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
+    headers: init?.body || init?.headers ? headers : undefined,
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new LocalApiError(body.error || `Request failed (${res.status})`, body.issues, res.status);
@@ -94,7 +96,23 @@ export async function supportsFeedback(): Promise<boolean> {
   try { return (await fetch('/api/feedback')).status !== 404; }
   catch { return true; }
 }
-export const sendFeedback = (input: FeedbackInput) => call<{ sent: boolean }>('/api/feedback', { method: 'POST', body: JSON.stringify(input) });
+export type FeedbackState = 'received' | 'reviewed' | 'planned' | 'shipped' | 'not_planned' | 'duplicate';
+export interface FeedbackReceipt { sent: boolean; feedback_id?: string; status?: FeedbackState }
+export interface FeedbackRequest {
+  feedback_id: string; type: 'bug' | 'feature'; message: string; status: FeedbackState;
+  category: 'bug' | 'feature' | 'question' | null; duplicate_of: string | null;
+  created_at: string; updated_at: string; status_changed_at: string; unread: boolean; changelog_id: string | null;
+}
+export interface ChangelogEntry { id: string; version: string; published_at: string; title: string; body: string }
+export const sendFeedback = (input: FeedbackInput, idempotencyKey: string) => call<FeedbackReceipt>('/api/feedback', {
+  method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify(input),
+});
+export const getFeedbackRequests = (cursor?: string) => call<{ requests: FeedbackRequest[]; next_cursor: string | null }>(
+  `/api/feedback/requests${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, { cache: 'no-store' });
+export const markFeedbackSeen = (request: FeedbackRequest) => call<{ seen: boolean }>('/api/feedback/seen', {
+  method: 'POST', body: JSON.stringify({ feedback_ids: [request.feedback_id], seen_before: { [request.feedback_id]: request.status_changed_at } }),
+});
+export const getChangelog = () => call<{ entries: ChangelogEntry[] }>('/api/changelog', { cache: 'no-store' });
 export const getResearchConfig = () => call<ResearchConfig>('/api/research-config');
 export const getResearchHistory = () => call<{ versions: ResearchVersion[] }>('/api/research-config/versions');
 export const getResearchVersion = (revision: number) => call<ResearchConfig>(`/api/research-config/versions/${revision}`);
