@@ -32,3 +32,18 @@
 .feedback-success button { margin-top: 16px; }
 .local-feedback dialog { max-width: min(420px, calc(100vw - 32px)); margin: auto; padding: 20px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); }
 .feedback-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.feedback-history { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--border); }
+.feedback-section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.feedback-history h2 { font-size: 16px; margin: 0; }
+.feedback-request { margin-top: 16px; padding: 16px; border: 1px solid var(--border-strong); border-radius: 8px; scroll-margin-top: 24px; min-width: 0; }
+.feedback-request h3 { font-size: 13px; font-weight: 600; margin: 0; }
+.feedback-request p { margin-top: 10px; }
+.feedback-request-message { white-space: pre-wrap; overflow-wrap: anywhere; }
+.feedback-reference { overflow-wrap: anywhere; font-size: 12px; }
+.feedback-reference code { color: var(--text-primary); }
+.feedback-request-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.feedback-state { display: inline-block; border: 1px solid var(--border-strong); border-radius: 4px; padding: 3px 7px; font-size: 12px; }
+.feedback-changelog-link { display: inline-block; margin-top: 10px; color: var(--accent); }
+.feedback-request button { margin-top: 12px; }
+.local-changelog .feedback-request[data-selected] { border-color: var(--accent); }
+.local-changelog > button { margin-bottom: 4px; }

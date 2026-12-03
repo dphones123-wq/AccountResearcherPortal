@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useBlocker } from 'react-router-dom';
 import usePageTitle from '../hooks/usePageTitle';
-import { getFeedbackStatus, sendFeedback, type FeedbackAttachment, type FeedbackStatus } from './api';
+import { getFeedbackStatus, sendFeedback, type FeedbackAttachment, type FeedbackReceipt, type FeedbackStatus } from './api';
+import FeedbackRequests from './FeedbackRequests';
 import './feedback.css';
 
 const LIMIT = 5_000_000;
@@ -27,6 +28,9 @@ export default function Feedback() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [receipt, setReceipt] = useState<FeedbackReceipt | null>(null);
+  const [revision, setRevision] = useState(0);
+  const submission = useRef<{ key: string; type: string; message: string; file: File | null } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const sending = useRef(false);
   const unsent = !sent && (!!message || !!file || !!fileError);
@@ -46,8 +50,12 @@ export default function Feedback() {
     sending.current = true; setBusy(true); setError('');
     try {
       const attachment = file ? await readAttachment(file) : undefined;
-      const response = await sendFeedback({ type, message: message.trim(), ...(attachment && { attachment }) });
-      if (!response.sent) throw new Error('Feedback was not accepted. Please try again.');
+      if (!submission.current || submission.current.type !== type || submission.current.message !== message.trim() || submission.current.file !== file) {
+        submission.current = { key: crypto.randomUUID(), type, message: message.trim(), file };
+      }
+      const response = await sendFeedback({ type, message: message.trim(), ...(attachment && { attachment }) }, submission.current.key);
+      if (!response.sent || !response.feedback_id) throw new Error('Feedback delivery could not be confirmed. Please try again.');
+      setReceipt(response); setRevision(value => value + 1); submission.current = null;
       setSent(true); setMessage(''); setFile(null);
       if (fileInput.current) fileInput.current.value = '';
     } catch (err) { setError((err as Error).message || 'Could not send feedback. Please try again.'); }
@@ -58,7 +66,9 @@ export default function Feedback() {
     <header><h1 id="feedback-title">Feedback</h1><p>Report a problem or tell us what would make Account Researcher better.</p></header>
     {status === null ? <p className="feedback-notice" role="status">This version of Account Researcher does not support sending feedback in the app.</p>
     : sent ? <div className="feedback-success" role="status">
-      <h2>Thanks — your feedback was sent.</h2><p>The feedback team will review it and can reply to your email.</p>
+      <h2>Thanks — your feedback was sent.</h2><p>Your request is saved for review. Follow its progress in My requests below.</p>
+      <p className="feedback-reference">Reference: <code>{receipt?.feedback_id}</code></p>
+      <p>Status updates appear below. Email notifications use your signed-in address.</p>
       <button type="button" onClick={() => setSent(false)}>Send more feedback</button>
     </div> : <form onSubmit={event => void submit(event)}>
       {error && <div role="alert" className="feedback-error">{error}{!status && <button type="button" onClick={load}>Try again</button>}</div>}
@@ -89,6 +99,7 @@ export default function Feedback() {
       <button className="feedback-send" type="submit" disabled={busy || !status?.configured || !!fileError || !message.trim()}>{busy ? 'Sending…' : 'Send feedback'}</button>
       <p className="feedback-help">Sent to the feedback team. Not posted publicly.</p>
     </form>}
+    {status && <FeedbackRequests revision={revision} />}
     {blocker.state === 'blocked' && <dialog ref={node => { if (node && !node.open) node.showModal(); }} onCancel={event => { event.preventDefault(); blocker.reset(); }} aria-labelledby="feedback-discard-title" aria-describedby="feedback-discard-description">
       <h2 id="feedback-discard-title">Discard unsent feedback?</h2>
       <p id="feedback-discard-description">Leaving this page will discard your message and selected attachment.</p>

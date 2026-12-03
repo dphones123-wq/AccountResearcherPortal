@@ -1,0 +1,66 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { getFeedbackRequests, LocalApiError, markFeedbackSeen, type FeedbackRequest, type FeedbackState } from './api';
+
+export const FEEDBACK_LABELS: Record<FeedbackState, string> = {
+  received: 'Received', reviewed: 'Reviewed', planned: 'Planned', shipped: 'Shipped', not_planned: 'Not planned', duplicate: 'Linked request',
+};
+const descriptions: Record<FeedbackState, string> = {
+  received: 'Your request is saved and awaiting review.', reviewed: 'The feedback team has reviewed this request.',
+  planned: 'This work is planned. Timing may change.', shipped: 'A change addressing this request has shipped. See What’s new for the release details.',
+  not_planned: 'This is not currently planned.', duplicate: 'This request is linked to related feedback and remains tracked.',
+};
+
+export default function FeedbackRequests({ revision = 0 }: { revision?: number }) {
+  const [requests, setRequests] = useState<FeedbackRequest[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [marking, setMarking] = useState<string | null>(null);
+  const generation = useRef(0);
+  const mounted = useRef(true);
+  const load = useCallback(async (page?: string) => {
+    const current = ++generation.current;
+    setLoading(true); setError('');
+    try {
+      const data = await getFeedbackRequests(page);
+      if (!Array.isArray(data.requests)) throw new Error('Request tracking is not available on this version.');
+      if (!mounted.current || current !== generation.current) return;
+      setRequests(previous => page ? [...new Map([...previous, ...data.requests].map(item => [item.feedback_id, item])).values()] : data.requests);
+      setCursor(data.next_cursor);
+    } catch (err) {
+      if (!mounted.current || current !== generation.current) return;
+      // Never retain another signed-in user's history after an auth failure.
+      if (err instanceof LocalApiError && err.status === 403) { setRequests([]); setCursor(null); }
+      setError((err as Error).message || 'Could not load your requests. Please try again.');
+    } finally { if (mounted.current && current === generation.current) setLoading(false); }
+  }, []);
+  useEffect(() => { mounted.current = true; void load(); return () => { mounted.current = false; ++generation.current; }; }, [load, revision]);
+
+  async function markRead(request: FeedbackRequest) {
+    setMarking(request.feedback_id); setError('');
+    try {
+      await markFeedbackSeen(request);
+      // Fetch again: a newer update may have arrived while acknowledging this one.
+      await load();
+    } catch (err) { if (mounted.current) setError((err as Error).message || 'Could not mark this update as read.'); }
+    finally { if (mounted.current) setMarking(null); }
+  }
+
+  return <section className="feedback-history" aria-labelledby="feedback-history-title">
+    <div className="feedback-section-heading"><h2 id="feedback-history-title">My requests</h2><button type="button" disabled={loading} onClick={() => void load()}>{loading ? 'Refreshing…' : 'Refresh requests'}</button></div>
+    <p className="feedback-help">Only requests from your signed-in account appear here. Your report text stays private. Email notifications use your signed-in address.</p>
+    {error && <p role="alert" className="feedback-error">{error}</p>}
+    {!requests.length && !loading && !error && <p>No requests yet. Send feedback above to start tracking it here.</p>}
+    {requests.map(request => <article key={request.feedback_id} className="feedback-request">
+      <div className="feedback-section-heading"><h3>{request.type === 'bug' ? 'Bug report' : 'Feature request'}</h3><div className="feedback-request-badges"><span className="feedback-state">{FEEDBACK_LABELS[request.status] || 'Update available'}</span>{request.unread && <span className="feedback-state">New update</span>}</div></div>
+      <p className="feedback-reference">Reference: <code>{request.feedback_id}</code></p>
+      <p className="feedback-request-message">{request.message}</p>
+      <p>{descriptions[request.status]}</p>
+      {request.status === 'shipped' && request.changelog_id && <Link className="feedback-changelog-link" to={`/changelog#${encodeURIComponent(request.changelog_id)}`}>See this change in What’s new</Link>}
+      <p className="feedback-help">Submitted {new Date(request.created_at).toLocaleDateString()} · Updated {new Date(request.updated_at).toLocaleDateString()}</p>
+      {request.unread && <button type="button" disabled={marking !== null || loading} onClick={() => void markRead(request)}>{marking === request.feedback_id ? 'Marking…' : 'Mark update as read'}</button>}
+    </article>)}
+    {cursor && <button type="button" disabled={loading} onClick={() => void load(cursor)}>Load older requests</button>}
+  </section>;
+}
