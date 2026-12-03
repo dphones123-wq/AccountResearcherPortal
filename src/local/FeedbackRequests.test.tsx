@@ -56,6 +56,22 @@ test('loads older private requests without duplicating records and refresh reset
   await waitFor(() => expect(screen.queryByText('Older report')).toBeNull());
 });
 
+test('marking an older update read retains all loaded pages and refreshes their current statuses', async () => {
+  const old = { ...item, feedback_id: 'c71a62d8-b4a0-4f57-91c9-39de38bf7413', message: 'Older report' };
+  let seen = false;
+  vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+    if (init?.method === 'POST') { seen = true; return response({ seen: true }); }
+    return response(path.includes('?') ? { requests: [{ ...old, unread: !seen }], next_cursor: null } : { requests: [item], next_cursor: 'older' });
+  }));
+  render(<MemoryRouter><FeedbackRequests /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Load older requests' }));
+  await screen.findByText(old.message);
+  fireEvent.click(screen.getAllByRole('button', { name: 'Mark update as read' })[1]);
+  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Mark update as read' })).toHaveLength(1));
+  expect(screen.getByText(old.message)).toBeTruthy(); expect(screen.getByText(item.message)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Load older requests' })).toBeNull();
+});
+
 test('sign-out immediately clears private reports and rejects a late response from the old account', async () => {
   let resolve!: (value: ReturnType<typeof response>) => void;
   let delayed = false;

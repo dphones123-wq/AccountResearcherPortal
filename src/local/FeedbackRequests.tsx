@@ -19,19 +19,30 @@ export default function FeedbackRequests({ revision = 0 }: { revision?: number }
   const [marking, setMarking] = useState<string | null>(null);
   const generation = useRef(0);
   const authGeneration = useRef(0);
+  const loadedPages = useRef(1);
   const mounted = useRef(true);
   const clearHistory = useCallback(() => {
     ++generation.current; ++authGeneration.current;
+    loadedPages.current = 1;
     setRequests([]); setCursor(null); setMarking(null); setLoading(false);
   }, []);
-  const load = useCallback(async (page?: string) => {
+  const load = useCallback(async (page?: string, preservePages = false) => {
     const current = ++generation.current;
+    const count = preservePages ? loadedPages.current : 1;
     setLoading(true); setError('');
     try {
-      const data = await getFeedbackRequests(page);
-      if (!Array.isArray(data.requests)) throw new Error('Request tracking is not available on this version.');
-      if (!mounted.current || current !== generation.current) return;
-      setRequests(previous => page ? [...new Map([...previous, ...data.requests].map(item => [item.feedback_id, item])).values()] : data.requests);
+      let data = await getFeedbackRequests(page);
+      const items: FeedbackRequest[] = [];
+      let pages = 0;
+      for (;;) {
+        if (!mounted.current || current !== generation.current) return;
+        if (!Array.isArray(data.requests)) throw new Error('Request tracking is not available on this version.');
+        items.push(...data.requests); pages++;
+        if (pages >= count || !data.next_cursor) break;
+        data = await getFeedbackRequests(data.next_cursor);
+      }
+      setRequests(previous => [...new Map([...(page ? previous : []), ...items].map(item => [item.feedback_id, item])).values()]);
+      loadedPages.current = page ? loadedPages.current + pages : pages;
       setCursor(data.next_cursor);
     } catch (err) {
       if (!mounted.current || current !== generation.current) return;
@@ -61,7 +72,7 @@ export default function FeedbackRequests({ revision = 0 }: { revision?: number }
       await markFeedbackSeen(request);
       if (!mounted.current || auth !== authGeneration.current) return;
       // Fetch again: a newer update may have arrived while acknowledging this one.
-      await load();
+      await load(undefined, true);
     } catch (err) {
       if (mounted.current && auth === authGeneration.current) {
         if (err instanceof LocalApiError && err.status === 403) clearHistory();
