@@ -6,16 +6,18 @@ import type { SetupStatus } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
 
+const candidate = {
+  account_id: '0013u00001GP1HQAA1', name: 'Northstar Design Systems', website: 'https://northstar.no',
+  domains: ['design.northstar.no', 'northstar.no'], match: 'name_exact', rank_tier: 1,
+};
+
 test('submits a local snapshot account only after its ranked domain is confirmed', async () => {
-  const candidate = {
-    account_id: '0013u00001GP1HQAA1', name: 'Northstar Design Systems', website: 'https://northstar.no',
-    domains: ['design.northstar.no', 'northstar.no'], match: 'name_exact', rank_tier: 1,
-  };
   const fetcher = vi.fn(async (path: string, _init?: RequestInit) => ({
     ok: true, json: async () => path.startsWith('/api/account-search')
       ? { candidates: [candidate], count: 1, no_match: false, interpreted_as: { kind: 'name', apex: null } }
       : path === '/api/domain-check' ? { verdict: 'passes', description: 'Design software company' }
-      : path === '/api/jobs' ? { id: 'demo-job', company: candidate.name } : { ready: true, domain_check: true },
+      : path === '/api/jobs' ? { id: 'demo-job', company: candidate.name }
+        : { ready: true, domain_check: true, whitespace_snapshot: { state: 'ok', row_count: 1, exported_at: '2026-12-03T00:00:00Z' } },
   }));
   vi.stubGlobal('fetch', fetcher);
   render(<MemoryRouter initialEntries={['/submit']}><LocalApp /></MemoryRouter>);
@@ -37,6 +39,77 @@ test('submits a local snapshot account only after its ranked domain is confirmed
     account_id: candidate.account_id, domain_confirmed: true,
   });
   expect(await screen.findByText(`Research request submitted for ${candidate.name}.`)).toBeTruthy();
+});
+
+test.each([
+  { state: 'ok', row_count: 12, exported_at: '2026-12-03T00:00:00Z' },
+  { state: 'missing', reason: 'The snapshot file is missing.' },
+  { state: 'unreadable', reason: 'The snapshot contains no accounts.' },
+] as const)('Setup reports a snapshot in the $state state', async whitespace_snapshot => {
+  vi.stubGlobal('fetch', vi.fn(async () => ({
+    ok: true, json: async () => ({ ready: true, backend: 'file', keys: {}, whitespace_snapshot }),
+  })));
+  render(<MemoryRouter initialEntries={['/setup']}><LocalApp /></MemoryRouter>);
+  if (whitespace_snapshot.state === 'ok') {
+    expect(await screen.findByText('Whitespace data installed · 12 accounts · 2026-12-03')).toBeTruthy();
+    expect(screen.queryByText(/Reinstall Account Researcher/)).toBeNull();
+  } else {
+    expect(await screen.findByText(new RegExp(whitespace_snapshot.reason))).toBeTruthy();
+    expect(screen.getByText(/Reinstall Account Researcher/)).toBeTruthy();
+  }
+});
+
+test('a missing snapshot warns on New brief and blocks a picked account even if search returns it', async () => {
+  const fetcher = vi.fn(async (...[path]: [string, RequestInit?]) => ({
+    ok: true, json: async () => path.startsWith('/api/account-search')
+      ? { candidates: [candidate], count: 1, no_match: false, interpreted_as: { kind: 'name', apex: null } }
+      : { ready: true, whitespace_snapshot: { state: 'missing', reason: 'The snapshot file is missing.' } },
+  }));
+  vi.stubGlobal('fetch', fetcher);
+  render(<MemoryRouter initialEntries={['/submit']}><LocalApp /></MemoryRouter>);
+  expect(await screen.findByText(/Reinstall Account Researcher/)).toBeTruthy();
+  fireEvent.change(screen.getByRole('combobox', { name: 'Company' }), { target: { value: 'Northstar' } });
+  fireEvent.mouseDown(await screen.findByRole('option', { name: /Northstar Design Systems/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm northstar.no' }));
+  const submit = screen.getByRole('button', { name: 'Run Research' }) as HTMLButtonElement;
+  expect(submit.disabled).toBe(true);
+  fireEvent.submit(submit.form!);
+  expect(fetcher.mock.calls.some(([path, init]) => path === '/api/jobs' && init?.method === 'POST')).toBe(false);
+});
+
+test.each([
+  { state: 'ok', row_count: 1, exported_at: '2026-12-03T00:00:00Z' },
+  { state: 'missing', reason: 'Missing snapshot.' },
+  { state: 'unreadable', reason: 'Invalid snapshot.' },
+  { state: 'unreported' },
+] as const)('New brief handles new-prospect submissions with snapshot status $state', async snapshot => {
+  const setup = { ready: true, ...(snapshot.state !== 'unreported' && { whitespace_snapshot: snapshot }) };
+  const fetcher = vi.fn(async (...[path]: [string, RequestInit?]) => ({
+    ok: true, json: async () => path.startsWith('/api/account-search')
+      ? { query: 'New Company', candidates: [], count: 0, no_match: true, interpreted_as: { kind: 'name', apex: null } }
+      : path === '/api/jobs' ? { id: 'demo-job', company: 'New Company' }
+        : setup,
+  }));
+  vi.stubGlobal('fetch', fetcher);
+  render(<MemoryRouter initialEntries={['/submit']}><LocalApp /></MemoryRouter>);
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Company' }), { target: { value: 'New Company' } });
+  fireEvent.click(await screen.findByRole('button', { name: /This is a new prospect/ }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Company domain' }), { target: { value: 'new.example' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Use this domain' }));
+  const submit = screen.getByRole('button', { name: 'Run Research' }) as HTMLButtonElement;
+  if (snapshot.state === 'missing' || snapshot.state === 'unreadable') {
+    expect(screen.getByText(/Reinstall Account Researcher/)).toBeTruthy();
+    expect(submit.disabled).toBe(true);
+    fireEvent.submit(submit.form!);
+    expect(fetcher.mock.calls.some(([path, init]) => path === '/api/jobs' && init?.method === 'POST')).toBe(false);
+    return;
+  }
+  expect(screen.queryByText(/Reinstall Account Researcher/)).toBeNull();
+  expect(submit.disabled).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Research' }));
+  expect(await screen.findByText('Research request submitted for New Company.')).toBeTruthy();
+  const posted = fetcher.mock.calls.find(([path, init]) => path === '/api/jobs' && init?.method === 'POST');
+  expect(JSON.parse(String(posted?.[1]?.body))).toEqual({ company: 'New Company', url: 'https://new.example', language: 'english' });
 });
 
 test('first-run Setup shows the free brief allowance alongside the API key fields', async () => {
