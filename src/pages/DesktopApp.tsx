@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import DecommissionNotice from '../components/DecommissionNotice';
 import Layout from '../components/Layout';
 import usePageTitle from '../hooks/usePageTitle';
+import { WORKER_BASE } from '../lib/supabase';
 
 export default function DesktopApp() {
   usePageTitle('Desktop App');
@@ -13,9 +14,19 @@ export default function DesktopApp() {
         }}>ACCOUNT RESEARCHER</p>
         <h1 style={{ fontSize: 36, fontWeight: 700, margin: '4px 0 16px' }}>New research sessions</h1>
         <DecommissionNotice />
-        <Link to="/my-briefs" style={{ color: 'var(--text-primary)', textDecoration: 'underline' }}>
-          View my historical briefs
-        </Link>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
+          <Link to="/my-briefs" style={{ color: 'var(--text-primary)', textDecoration: 'underline' }}>
+            View my historical briefs
+          </Link>
+          <a
+            href={`${WORKER_BASE}/tutorials`}
+            target="_blank"
+            rel="noreferrer"
+            style={{ color: 'var(--text-primary)', textDecoration: 'underline' }}
+          >
+            Watch tutorials
+          </a>
+        </div>
       </div>
     </Layout>
   );

@@ -11,7 +11,7 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
  * endpoint that has not been deployed yet. A production build has no such env
  * var, so the default is what ships.
  */
-const WORKER_BASE = import.meta.env.VITE_WORKER_BASE || 'https://go.accountresearch.workers.dev';
+export const WORKER_BASE = import.meta.env.VITE_WORKER_BASE || 'https://go.accountresearch.workers.dev';
 
 export class WorkerAuthenticationError extends Error {
   constructor() {
