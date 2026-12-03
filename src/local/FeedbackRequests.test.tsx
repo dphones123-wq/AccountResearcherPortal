@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import FeedbackRequests from './FeedbackRequests';
 import Changelog from './Changelog';
@@ -54,6 +54,29 @@ test('loads older private requests without duplicating records and refresh reset
   expect(fetcher.mock.calls[1][0]).toBe('/api/feedback/requests?cursor=opaque%2B%2F%3D');
   fireEvent.click(screen.getByRole('button', { name: 'Refresh requests' }));
   await waitFor(() => expect(screen.queryByText('Older report')).toBeNull());
+});
+
+test('sign-out immediately clears private reports and rejects a late response from the old account', async () => {
+  let resolve!: (value: ReturnType<typeof response>) => void;
+  let delayed = false;
+  vi.stubGlobal('fetch', vi.fn(() => delayed ? new Promise<ReturnType<typeof response>>(done => { resolve = done; }) : Promise.resolve(response({ requests: [item], next_cursor: null }))));
+  render(<MemoryRouter><FeedbackRequests /></MemoryRouter>); await screen.findByText(item.message);
+  delayed = true; fireEvent.click(screen.getByRole('button', { name: 'Refresh requests' }));
+  act(() => window.dispatchEvent(new CustomEvent('account-researcher-auth', { detail: { signedIn: false } })));
+  expect(screen.queryByText(item.message)).toBeNull();
+  await act(async () => resolve(response({ requests: [item], next_cursor: null })));
+  expect(screen.queryByText(item.message)).toBeNull();
+  expect(screen.getByRole('alert').textContent).toMatch(/Sign in/);
+});
+
+test('a cross-tab sign-out clears private history too', async () => {
+  let channel!: { onmessage: ((event: { data: unknown }) => void) | null; close: () => void };
+  vi.stubGlobal('BroadcastChannel', class { onmessage = null; close = vi.fn(); constructor() { channel = this; } });
+  vi.stubGlobal('fetch', vi.fn(async () => response({ requests: [item], next_cursor: null })));
+  const view = render(<MemoryRouter><FeedbackRequests /></MemoryRouter>); await screen.findByText(item.message);
+  act(() => channel.onmessage?.({ data: { signedIn: false } }));
+  expect(screen.queryByText(item.message)).toBeNull();
+  view.unmount(); expect(channel.close).toHaveBeenCalled();
 });
 
 test('renders sanitized release text as plain text with a stable target, never as report HTML', async () => {

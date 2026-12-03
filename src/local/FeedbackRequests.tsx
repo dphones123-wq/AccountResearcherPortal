@@ -18,7 +18,12 @@ export default function FeedbackRequests({ revision = 0 }: { revision?: number }
   const [loading, setLoading] = useState(true);
   const [marking, setMarking] = useState<string | null>(null);
   const generation = useRef(0);
+  const authGeneration = useRef(0);
   const mounted = useRef(true);
+  const clearHistory = useCallback(() => {
+    ++generation.current; ++authGeneration.current;
+    setRequests([]); setCursor(null); setMarking(null); setLoading(false);
+  }, []);
   const load = useCallback(async (page?: string) => {
     const current = ++generation.current;
     setLoading(true); setError('');
@@ -31,20 +36,39 @@ export default function FeedbackRequests({ revision = 0 }: { revision?: number }
     } catch (err) {
       if (!mounted.current || current !== generation.current) return;
       // Never retain another signed-in user's history after an auth failure.
-      if (err instanceof LocalApiError && err.status === 403) { setRequests([]); setCursor(null); }
+      if (err instanceof LocalApiError && err.status === 403) clearHistory();
       setError((err as Error).message || 'Could not load your requests. Please try again.');
     } finally { if (mounted.current && current === generation.current) setLoading(false); }
-  }, []);
+  }, [clearHistory]);
   useEffect(() => { mounted.current = true; void load(); return () => { mounted.current = false; ++generation.current; }; }, [load, revision]);
+  useEffect(() => {
+    const changed = (detail?: { signedIn?: boolean }) => {
+      clearHistory(); setError('');
+      if (detail?.signedIn === true) void load();
+      else setError('Sign in using the update banner to see your requests.');
+    };
+    const localChange = (event: Event) => changed((event as CustomEvent).detail);
+    window.addEventListener('account-researcher-auth', localChange);
+    const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('account-researcher-auth') : null;
+    if (channel) channel.onmessage = event => changed(event.data);
+    return () => { window.removeEventListener('account-researcher-auth', localChange); channel?.close(); };
+  }, [clearHistory, load]);
 
   async function markRead(request: FeedbackRequest) {
+    const auth = authGeneration.current;
     setMarking(request.feedback_id); setError('');
     try {
       await markFeedbackSeen(request);
+      if (!mounted.current || auth !== authGeneration.current) return;
       // Fetch again: a newer update may have arrived while acknowledging this one.
       await load();
-    } catch (err) { if (mounted.current) setError((err as Error).message || 'Could not mark this update as read.'); }
-    finally { if (mounted.current) setMarking(null); }
+    } catch (err) {
+      if (mounted.current && auth === authGeneration.current) {
+        if (err instanceof LocalApiError && err.status === 403) clearHistory();
+        setError((err as Error).message || 'Could not mark this update as read.');
+      }
+    }
+    finally { if (mounted.current && auth === authGeneration.current) setMarking(null); }
   }
 
   return <section className="feedback-history" aria-labelledby="feedback-history-title">
