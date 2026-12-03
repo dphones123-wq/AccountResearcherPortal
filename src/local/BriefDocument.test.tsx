@@ -304,6 +304,7 @@ test('renders Research Deep Dive markdown tables with inline citations, fragment
       '| :--- | :---: | ---: |',
       '| **Northstar Mobile** | iOS \\| Android | Consumer app ([Mobile](https://northstar.example/products/#mobile)) |',
       '| Northstar Studio | Web | Creator portal [SOURCE: https://northstar.example/studio] [1] |',
+      '- Follow-up note | A | B | C | D (immediately after table, not a row)',
       '',
       'Platforms supported: Web | Mobile | Desktop (plain prose, not a table).',
     ].join('\n'),
@@ -337,6 +338,10 @@ test('renders Research Deep Dive markdown tables with inline citations, fragment
   expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://northstar.example/products/#mobile');
   fireEvent.click(badges[1]);
   expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://northstar.example/studio');
+
+  // Immediate bullet with pipes after the table is not swallowed or truncated
+  expect(view.container.textContent).toContain('Follow-up note | A | B | C | D (immediately after table, not a row)');
+  expect(table!.textContent).not.toContain('Follow-up note');
 
   // Plain prose with pipes outside a table is preserved as prose
   expect(view.container.textContent).toContain('Platforms supported: Web | Mobile | Desktop (plain prose, not a table).');

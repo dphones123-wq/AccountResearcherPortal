@@ -1359,7 +1359,7 @@ function IntelMarkdown({ text, citations, onCitationClick }: {
         while (i < lines.length) {
           const rowLine = lines[i];
           const trimmed = rowLine.trim();
-          if (!trimmed || !trimmed.includes('|') || /^(?:##|###|>|-{3,}\s*$)/.test(trimmed)) break;
+          if (!trimmed || !trimmed.includes('|') || /^(?:##|###|>|-{3,}\s*$|[-*•]\s|\[SOURCE:)/.test(trimmed)) break;
           const cells = splitMarkdownTableRow(rowLine);
           if (cells.length < headerCells.length) {
             while (cells.length < headerCells.length) cells.push('');
