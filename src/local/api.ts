@@ -94,7 +94,7 @@ export async function supportsFeedback(): Promise<boolean> {
   catch { return true; }
 }
 export type FeedbackState = 'received' | 'reviewed' | 'planned' | 'shipped' | 'not_planned' | 'duplicate';
-export interface FeedbackReceipt { sent: boolean; feedback_id: string; status: FeedbackState }
+export interface FeedbackReceipt { sent: boolean; feedback_id?: string; status?: FeedbackState }
 export interface FeedbackRequest {
   feedback_id: string; type: 'bug' | 'feature'; message: string; status: FeedbackState;
   category: 'bug' | 'feature' | 'question' | null; duplicate_of: string | null;

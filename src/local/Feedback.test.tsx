@@ -64,6 +64,15 @@ test('retains the draft on server failure and allows a successful retry', async 
   expect(screen.getByRole('button', { name: 'Send feedback' })).toHaveProperty('disabled', false);
 });
 
+test('acknowledges legacy local-server delivery without inventing a reference or inviting a duplicate', async () => {
+  mockApi(() => ({ sent: true })); renderFeedback(); await fill();
+  fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }));
+  expect(await screen.findByText('Thanks — your feedback was sent.')).toBeTruthy();
+  expect(screen.getByText('Your message was delivered. Update Account Researcher to track future requests here.')).toBeTruthy();
+  expect(screen.queryByText('Reference:', { exact: false })).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
 test('retries an unchanged draft with the same idempotency key and starts a new key after edits', async () => {
   const fetcher = vi.fn(async (_path: string, init?: RequestInit) => ({
     ok: init?.method !== 'POST', json: async () => init?.method === 'POST' ? { error: 'Temporary failure.' } : status,

@@ -54,7 +54,9 @@ export default function Feedback() {
         submission.current = { key: crypto.randomUUID(), type, message: message.trim(), file };
       }
       const response = await sendFeedback({ type, message: message.trim(), ...(attachment && { attachment }) }, submission.current.key);
-      if (!response.sent || !response.feedback_id) throw new Error('Feedback delivery could not be confirmed. Please try again.');
+      // Older local servers confirm delivery without returning the new tracking reference.
+      // Do not invite duplicate submissions after an already successful send.
+      if (response.sent !== true) throw new Error('Feedback delivery could not be confirmed. Please try again.');
       setReceipt(response); setRevision(value => value + 1); submission.current = null;
       setSent(true); setMessage(''); setFile(null);
       if (fileInput.current) fileInput.current.value = '';
@@ -66,9 +68,12 @@ export default function Feedback() {
     <header><h1 id="feedback-title">Feedback</h1><p>Report a problem or tell us what would make Account Researcher better.</p></header>
     {status === null ? <p className="feedback-notice" role="status">This version of Account Researcher does not support sending feedback in the app.</p>
     : sent ? <div className="feedback-success" role="status">
-      <h2>Thanks — your feedback was sent.</h2><p>Your request is saved for review. Follow its progress in My requests below.</p>
-      <p className="feedback-reference">Reference: <code>{receipt?.feedback_id}</code></p>
-      <p>Status updates appear below. Email notifications use your signed-in address.</p>
+      <h2>Thanks — your feedback was sent.</h2>
+      {receipt?.feedback_id ? <>
+        <p>Your request is saved for review. Follow its progress in My requests below.</p>
+        <p className="feedback-reference">Reference: <code>{receipt.feedback_id}</code></p>
+        <p>Status updates appear below. Email notifications use your signed-in address.</p>
+      </> : <p>Your message was delivered. Update Account Researcher to track future requests here.</p>}
       <button type="button" onClick={() => setSent(false)}>Send more feedback</button>
     </div> : <form onSubmit={event => void submit(event)}>
       {error && <div role="alert" className="feedback-error">{error}{!status && <button type="button" onClick={load}>Try again</button>}</div>}
