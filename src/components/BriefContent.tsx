@@ -1264,6 +1264,47 @@ function CitationTooltip({ tooltip }: {
 /*  Intel markdown renderer (for Research Deep Dive)                   */
 /* ------------------------------------------------------------------ */
 
+type TableAlign = 'left' | 'center' | 'right';
+
+function splitMarkdownTableRow(line: string): string[] {
+  const trimmed = line.trim();
+  const inner = trimmed
+    .replace(/^\|/, '')
+    .replace(/(?<!\\)\|$/, '');
+  const cells: string[] = [];
+  let current = '';
+  for (let idx = 0; idx < inner.length; idx++) {
+    const ch = inner[idx];
+    if (ch === '\\' && inner[idx + 1] === '|') {
+      current += '|';
+      idx++;
+      continue;
+    }
+    if (ch === '|') {
+      cells.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+function parseMarkdownTableSeparator(line: string, expectedCols: number): TableAlign[] | null {
+  if (!line.includes('|')) return null;
+  const cells = splitMarkdownTableRow(line);
+  if (cells.length !== expectedCols || cells.length < 2) return null;
+  const aligns: TableAlign[] = [];
+  for (const cell of cells) {
+    if (!/^:?-{1,}:?$/.test(cell)) return null;
+    const left = cell.startsWith(':');
+    const right = cell.endsWith(':');
+    aligns.push(left && right ? 'center' : right ? 'right' : 'left');
+  }
+  return aligns;
+}
+
 function IntelMarkdown({ text, citations, onCitationClick }: {
   text: string;
   citations?: DeepDiveCitationResolver;
@@ -1304,6 +1345,88 @@ function IntelMarkdown({ text, citations, onCitationClick }: {
       );
       i++;
       continue;
+    }
+
+    if (line.includes('|') && i + 1 < lines.length) {
+      const headerCells = splitMarkdownTableRow(line);
+      const alignments = headerCells.length >= 2
+        ? parseMarkdownTableSeparator(lines[i + 1], headerCells.length)
+        : null;
+      if (alignments) {
+        const startIdx = i;
+        i += 2;
+        const bodyRows: string[][] = [];
+        while (i < lines.length) {
+          const rowLine = lines[i];
+          const trimmed = rowLine.trim();
+          if (!trimmed || !trimmed.includes('|') || /^(?:##|###|>|-{3,}\s*$|[-*•]\s|\[SOURCE:)/.test(trimmed)) break;
+          const cells = splitMarkdownTableRow(rowLine);
+          if (cells.length < headerCells.length) {
+            while (cells.length < headerCells.length) cells.push('');
+          }
+          bodyRows.push(cells.slice(0, headerCells.length));
+          i++;
+        }
+        elements.push(
+          <div key={`tbl-${startIdx}`} style={{
+            overflowX: 'auto',
+            margin: '10px 0 14px',
+            border: `1px solid ${COLORS.border}`,
+            borderRadius: 6,
+          }}>
+            <table style={{
+              width: '100%',
+              borderCollapse: 'collapse',
+              fontFamily: FONTS.sans,
+              fontSize: 14,
+              lineHeight: 1.5,
+            }}>
+              <thead>
+                <tr style={{
+                  background: 'var(--brief-surface)',
+                  borderBottom: `1px solid ${COLORS.border}`,
+                }}>
+                  {headerCells.map((cell, colIdx) => (
+                    <th key={colIdx} style={{
+                      padding: '8px 12px',
+                      textAlign: alignments[colIdx] || 'left',
+                      fontWeight: 600,
+                      fontSize: 12,
+                      letterSpacing: '0.03em',
+                      textTransform: 'uppercase',
+                      color: COLORS.heading,
+                      verticalAlign: 'bottom',
+                    }}>
+                      <IntelInline text={cell} citations={citations} onCitationClick={onCitationClick} />
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              {bodyRows.length > 0 && (
+                <tbody>
+                  {bodyRows.map((row, rowIdx) => (
+                    <tr key={rowIdx} style={{
+                      borderBottom: rowIdx < bodyRows.length - 1 ? `1px solid ${COLORS.borderLight}` : undefined,
+                    }}>
+                      {row.map((cell, colIdx) => (
+                        <td key={colIdx} style={{
+                          padding: '8px 12px',
+                          textAlign: alignments[colIdx] || 'left',
+                          color: COLORS.secondary,
+                          verticalAlign: 'top',
+                        }}>
+                          <IntelInline text={cell} citations={citations} onCitationClick={onCitationClick} />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              )}
+            </table>
+          </div>
+        );
+        continue;
+      }
     }
 
     if (/^>\s*\*"/.test(line)) {

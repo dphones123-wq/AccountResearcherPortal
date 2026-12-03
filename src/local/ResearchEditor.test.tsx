@@ -146,7 +146,7 @@ test('asks before replacing a proposal reopened from a different editing session
   expect(proposals()).toHaveLength(0);
   fireEvent.click(propose);
   fireEvent.click(within(screen.getByRole('dialog', { name: 'Replace the saved proposal?' })).getByRole('button', { name: 'Replace proposal' }));
-  expect((await screen.findByLabelText('Sample prompt change')).textContent).toContain('Replacement text');
+  await waitFor(() => expect(screen.getByLabelText('Sample prompt change').textContent).toContain('Replacement text'));
   expect(proposals()).toHaveLength(1);
 });
 
