@@ -5,16 +5,21 @@ import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 're
 import { Send, FileText, Settings, Sun, Moon, RefreshCw, Check, Eye, MessageSquare } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import Banner from '../components/Banner';
+import AccountSearch, { type AccountSelection } from '../components/AccountSearch';
 import StatusBadge from '../components/StatusBadge';
 import usePageTitle from '../hooks/usePageTitle';
 import useWindowWidth from '../hooks/useWindowWidth';
 import ResearchEditor from './ResearchEditor';
 import Feedback from './Feedback';
 import BriefDocument from './BriefDocument';
-import { OnboardingDetail, OnboardingList } from './OnboardingReview';
-import { LANGUAGE_OPTIONS, detectLanguageFromUrl } from '../lib/language-detect';
+import TutorialPage, { LEGACY_TUTORIAL_VIDEO } from './TutorialPage';
+import { confirmedDomain } from '../lib/submission';
 import {
-  getSetup, saveKeys, listJobs, getJob, createJob, briefUrl, supportsFeedback,
+  LANGUAGE_OPTIONS, LANGUAGE_LABEL, initialLanguageState, nextLanguageState,
+  overrideLanguage, acceptSuggestion, declineSuggestion,
+} from '../lib/language-detect';
+import {
+  getSetup, saveKeys, listJobs, getJob, createJob, briefUrl, supportsFeedback, searchLocalAccounts,
   type SetupStatus, type LocalJob, type KeyName,
 } from './api';
 
@@ -38,25 +43,38 @@ const ghostButton: React.CSSProperties = {
   fontSize: 12, color: 'var(--text-secondary)', cursor: 'pointer', textDecoration: 'none',
 };
 
+const FREE_BRIEF_ALLOWANCE = {
+  heading: 'Free tiers cover about 23 briefs a month',
+  summary: 'Estimate without Apollo or TheirStack.',
+  providers: {
+    Exa: 'The free $10/month covers about 43 briefs without Apollo. Complete onboarding for a one-time $10 bonus.',
+    Parallel: 'The free $5/month credit requires a card on file and covers about 23 briefs. Check your account for any signup credit (up to $80) and its expiry.',
+    'Apollo (optional)': '75 free credits/month cover about 6–12 briefs with work email enrichment. Without Apollo, briefs still include contacts.',
+    OpenAI: 'Figma provides your key, so there’s no out-of-pocket cost.',
+  },
+  caveat: 'Estimates for an example brief, checked Dec 2026. Usage varies. Parallel spend limits send alerts but don’t stop charges.',
+};
+
 const KEY_HELP: Record<KeyName, { url: string; hint: string; question: string; about: React.ReactNode }> = {
   OPENAI_API_KEY: {
-    url: 'https://platform.openai.com/api-keys', hint: 'Runs the research and writing.', question: 'What is this for?',
+    url: 'https://app.opal.dev/search', hint: 'In Opal, request “Access to OpenAI API Platform”, then create a key.', question: 'What is this for?',
     about: <>
       <p>Does the research reading and writes the brief.</p>
-      <p><b>Cost:</b> about $2.50–3 per brief, billed by OpenAI. Set a monthly budget on your OpenAI project. Accounts whose annual reports run to hundreds of pages cost more.</p>
+      <p><b>Cost:</b> {FREE_BRIEF_ALLOWANCE.providers.OpenAI}</p>
     </>,
   },
   EXA_API_KEY: {
     url: 'https://dashboard.exa.ai/api-keys', hint: 'Web search and contacts.', question: 'What is this for?',
     about: <>
       <p>Searches the web for the account&apos;s news, reports and pages, and finds the people to contact (name, title, LinkedIn).</p>
-      <p><b>Cost:</b> billed by Exa per search.</p>
+      <p><b>Cost:</b> {FREE_BRIEF_ALLOWANCE.providers.Exa}</p>
     </>,
   },
   PARALLEL_API_KEY: {
     url: 'https://platform.parallel.ai/settings?tab=api-keys', hint: 'Deeper page reading and news.', question: 'Why is this required?',
     about: <>
       <p>Reads the account&apos;s pages and recent news in more depth, and checks that sources really are about this company.</p>
+      <p><b>Cost:</b> {FREE_BRIEF_ALLOWANCE.providers.Parallel}</p>
       <h4>Why it&apos;s required</h4>
       <ul>
         <li>Briefs scored 8.0 out of 10 for sales usefulness with Parallel and 7.3 without.</li>
@@ -65,7 +83,6 @@ const KEY_HELP: Record<KeyName, { url: string; hint: string; question: string; a
       </ul>
       <h4>Trade-off</h4>
       <ul>
-        <li>About $0.45 more per brief in OpenAI usage, plus Parallel&apos;s own fees.</li>
         <li>About 1½ minutes longer per brief.</li>
       </ul>
     </>,
@@ -92,6 +109,7 @@ const KEY_HELP: Record<KeyName, { url: string; hint: string; question: string; a
     url: 'https://app.apollo.io/#/settings/integrations/api', hint: 'Work emails for your contacts.', question: 'Do I need this?',
     about: <>
       <p>Looks up verified work emails for the contacts in your brief.</p>
+      <p><b>Cost:</b> {FREE_BRIEF_ALLOWANCE.providers['Apollo (optional)']}</p>
       <h4>With Apollo</h4>
       <ul>
         <li>Verified work emails: it found 37 across 4 of 6 test accounts.</li>
@@ -100,7 +118,6 @@ const KEY_HELP: Record<KeyName, { url: string; hint: string; question: string; a
       <h4>Without Apollo</h4>
       <ul>
         <li>You still get contacts from Exa, with names, titles and LinkedIn profiles, but no emails.</li>
-        <li>You save about 12 Apollo credits per brief.</li>
       </ul>
       <p><b>Worth knowing:</b> on some companies Apollo finds few people, or its emails use a different domain from the website. Those emails are dropped rather than shown.</p>
     </>,
@@ -163,23 +180,6 @@ const NAV = [
   { path: '/tutorial', label: 'Tutorial', icon: Eye },
   { path: '/feedback', label: 'Feedback', icon: MessageSquare },
 ];
-
-const TUTORIAL_VIDEO = `${import.meta.env.BASE_URL}tutorial/guided-review.mp4`;
-
-function TutorialPage() {
-  usePageTitle('Tutorial');
-  return (
-    <div style={{ maxWidth: 960 }}>
-      <div style={headerStyle}><h1 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>Tutorial: reviewing what Account Researcher knows</h1></div>
-      <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 16px', lineHeight: 1.6 }}>
-        A 3-minute narrated walkthrough of guided review: checking a Figma profile drafted from public sources, editing prompts and rules, and signing changes off before they reach a brief.
-      </p>
-      <video controls preload="metadata" src={TUTORIAL_VIDEO} style={{ width: '100%', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg-surface)' }}>
-        Your browser can't play this video.
-      </video>
-    </div>
-  );
-}
 
 function LocalLayout({ children, feedbackAvailable }: { children: React.ReactNode; feedbackAvailable: boolean }) {
   const { theme, toggle } = useTheme();
@@ -284,20 +284,32 @@ function SetupPage({ onSaved }: { onSaved: (s: SetupStatus) => void }) {
     <div style={{ maxWidth: 560 }}>
       <div style={headerStyle}><h1 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>Setup</h1></div>
       <section aria-label="Tutorial" style={{ marginBottom: 20, padding: 16, border: '1px solid var(--accent)', borderRadius: 8, background: 'var(--bg-surface)' }}>
-        <h2 style={{ fontSize: 15, fontWeight: 600, margin: '0 0 6px' }}>New here? Watch the 3-minute tutorial</h2>
-        <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 12px' }}>See how to review a vendor profile and change prompts and rules, with narration.</p>
+        <h2 style={{ fontSize: 15, fontWeight: 600, margin: '0 0 6px' }}>New here? Watch the tutorial</h2>
+        <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 12px' }}>See how to edit prompts and rules and review the changes before they go live.</p>
         <button type="button" style={ghostButton} aria-expanded={watching} onClick={() => setWatching(on => !on)}><Eye size={14} />{watching ? 'Hide tutorial' : 'Watch tutorial'}</button>
         {/* Plays here rather than navigating, so keys typed below are not lost. */}
-        {watching && <video controls autoPlay preload="metadata" src={TUTORIAL_VIDEO} style={{ display: 'block', width: '100%', marginTop: 12, borderRadius: 8, border: '1px solid var(--border)' }}>Your browser can't play this video.</video>}
+        {watching && <video controls autoPlay preload="metadata" src={LEGACY_TUTORIAL_VIDEO} style={{ display: 'block', width: '100%', marginTop: 12, borderRadius: 8, border: '1px solid var(--border)' }}>Your browser can&apos;t play this video.</video>}
       </section>
       {status && (
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 20, lineHeight: 1.6 }}>
-          Briefs run on your own API keys. OpenAI, Exa and Parallel are required; Apollo and TheirStack are optional. Keys are saved in {storeLabel[status.backend]} and never leave this computer except to call that provider.
+          OpenAI, Exa and Parallel keys are required; Apollo and TheirStack are optional. Keys are saved in {storeLabel[status.backend]} and never leave this computer except to call that provider.
         </p>
       )}
       {error && <Banner type="error" style={{ marginBottom: 16 }}>{error}</Banner>}
       {status && (
         <form onSubmit={save}>
+          <section aria-labelledby="free-brief-allowance" style={{ marginBottom: 20, padding: 16, border: '1px solid var(--border)', borderRadius: 8, background: 'var(--bg-surface)' }}>
+            <h2 id="free-brief-allowance" style={{ fontSize: 15, fontWeight: 600, margin: '0 0 6px' }}>{FREE_BRIEF_ALLOWANCE.heading}</h2>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              <p style={{ margin: 0 }}>{FREE_BRIEF_ALLOWANCE.summary}</p>
+              <ul style={{ margin: '8px 0', paddingInlineStart: 18 }}>
+                {Object.entries(FREE_BRIEF_ALLOWANCE.providers).map(([name, detail]) => (
+                  <li key={name}><strong style={{ color: 'var(--text-primary)' }}>{name}:</strong> {detail}</li>
+                ))}
+              </ul>
+              <p style={{ fontSize: 12, margin: 0 }}>{FREE_BRIEF_ALLOWANCE.caveat}</p>
+            </div>
+          </section>
           {(Object.keys(status.keys) as KeyName[]).map(key => {
             const k = status.keys[key];
             return (
@@ -338,38 +350,53 @@ function SetupPage({ onSaved }: { onSaved: (s: SetupStatus) => void }) {
         <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 12px' }}>Add products, update sales rules, or edit the prompts used in future briefs.</p>
         <button type="button" style={ghostButton} onClick={() => navigate('/setup/research')}>Open editor</button>
       </section>
-      <section style={{ marginTop: 12, padding: 16, border: '1px solid var(--border)', borderRadius: 8, background: 'var(--bg-surface)' }}>
-        <h2 style={{ fontSize: 15, fontWeight: 600, margin: '0 0 6px' }}>Onboarding drafts</h2>
-        <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 12px' }}>Review a vendor profile generated from public sources, then sign it off before it is installed.</p>
-        <button type="button" style={ghostButton} onClick={() => navigate('/setup/onboarding')}>Review drafts</button>
-      </section>
     </div>
   );
 }
 
-function SubmitPage({ ready }: { ready: boolean }) {
+function SubmitPage({ ready, domainCheck }: { ready: boolean; domainCheck: boolean }) {
   usePageTitle('New brief');
   const navigate = useNavigate();
-  const [company, setCompany] = useState('');
-  const [url, setUrl] = useState('');
-  const [language, setLanguage] = useState('auto');
+  const [selection, setSelection] = useState<AccountSelection | null>(null);
+  const [language, setLanguage] = useState(() => initialLanguageState(null));
+  const [submittedJob, setSubmittedJob] = useState<LocalJob | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const detected = detectLanguageFromUrl(/^https?:\/\//.test(url) ? url : `https://${url}`);
-  const enabled = ready && !!company.trim() && !!url.trim() && !submitting;
+  const confirmed = confirmedDomain(selection);
+  useEffect(() => { setLanguage(prev => nextLanguageState(prev, confirmed) ?? prev); }, [confirmed]);
+  const suggested = language.detected ? LANGUAGE_LABEL[language.detected] : null;
+  const enabled = ready && !!confirmed && !submitting;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!enabled) return;
+    if (!enabled || !selection || !confirmed) return;
     setSubmitting(true); setError(null);
     try {
-      const job = await createJob({ company: company.trim(), url: url.trim(), language });
-      navigate(`/briefs/${job.id}`);
+      const job = await createJob({
+        company: selection.name, url: `https://${confirmed}`,
+        language: LANGUAGE_LABEL[language.code].toLowerCase(),
+        ...(selection.kind === 'whitespace_account'
+          ? { account_id: selection.account_id, domain_confirmed: selection.domain_confirmed }
+          : {}),
+      });
+      setSubmittedJob(job);
     } catch (err) {
       setError((err as Error).message);
-      setSubmitting(false);
-    }
+    } finally { setSubmitting(false); }
   }
+
+  if (submittedJob) return (
+    <div style={{ maxWidth: 560 }}>
+      <Banner type="success">Research request submitted for {submittedJob.company}.</Banner>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 16 }}>
+        <button style={primaryButton(true)} onClick={() => navigate(`/briefs/${submittedJob.id}`)}>View brief</button>
+        <button style={ghostButton} onClick={() => navigate('/briefs')}>View briefs</button>
+        <button style={ghostButton} onClick={() => { setSelection(null); setLanguage(initialLanguageState(null)); setSubmittedJob(null); }}>
+          Start another brief
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <div style={{ maxWidth: 560 }}>
@@ -382,23 +409,35 @@ function SubmitPage({ ready }: { ready: boolean }) {
       {error && <Banner type="error" style={{ marginBottom: 16 }}>{error}</Banner>}
       <form onSubmit={submit}>
         <div style={{ marginBottom: 16 }}>
-          <label htmlFor="company" style={labelStyle}>Company</label>
-          <input id="company" value={company} onChange={e => setCompany(e.target.value)} placeholder="Monzo" style={inputStyle} />
-        </div>
-        <div style={{ marginBottom: 16 }}>
-          <label htmlFor="website" style={labelStyle}>Website</label>
-          <input id="website" value={url} onChange={e => setUrl(e.target.value)} placeholder="monzo.com" style={inputStyle} />
-          <div style={hintStyle}>The company&apos;s own site. A parent, subsidiary or mail domain gives you a brief about the wrong company.</div>
+          <AccountSearch value={selection} onChange={setSelection} label="Company" autoFocus allowNewProspect domainCheck={domainCheck}
+            disabled={submitting} fetcher={searchLocalAccounts} />
         </div>
         <div style={{ marginBottom: 16 }}>
           <label htmlFor="language" style={labelStyle}>Language</label>
-          <select id="language" value={language} onChange={e => setLanguage(e.target.value)} style={inputStyle}>
-            <option value="auto">{detected && detected !== 'english' ? `From the website (${detected[0].toUpperCase()}${detected.slice(1)})` : 'From the website'}</option>
-            {LANGUAGE_OPTIONS.map(l => <option key={l.code} value={l.label.toLowerCase()}>{l.flag} {l.label}</option>)}
+          <select id="language" value={language.code} onChange={e => setLanguage(prev => overrideLanguage(prev, e.target.value))}
+            disabled={submitting} style={inputStyle}>
+            {LANGUAGE_OPTIONS.map(l => <option key={l.code} value={l.code}>{l.flag} {l.label}</option>)}
           </select>
+          {language.decision === 'pending' && suggested ? (
+            <Banner type="warning" style={{ marginTop: 8 }}>
+              <strong>{language.forDomain}</strong> suggests <strong>{suggested}</strong>.
+              The research and the finished brief would both be in {suggested}, not English.
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                <button type="button" style={primaryButton(true)} onClick={() => setLanguage(acceptSuggestion)}>Use {suggested}</button>
+                <button type="button" style={ghostButton} onClick={() => setLanguage(declineSuggestion)}>Keep English</button>
+              </div>
+            </Banner>
+          ) : (
+            <p style={hintStyle}>
+              {language.decision === 'accepted' ? `From ${language.forDomain} — change it here if that is wrong`
+                : language.decision === 'declined' ? `Staying in English — ${language.forDomain} suggested ${suggested}`
+                : confirmed ? `${confirmed} does not suggest a language — change this if the brief should not be in English`
+                : 'Confirm a domain above and we will suggest a language if the domain implies one'}
+            </p>
+          )}
         </div>
         <p style={{ ...hintStyle, marginBottom: 16 }}>
-          There is no whitespace book on this computer, so Figma usage shows as unknown in the brief.
+          Whitespace uses the snapshot shipped with this installer. If no account is selected, Figma usage is unknown.
         </p>
         <button type="submit" disabled={!enabled} style={{ ...primaryButton(enabled), width: '100%' }}>
           {submitting ? 'Starting...' : 'Run Research'}
@@ -552,11 +591,9 @@ export default function LocalApp() {
       <Routes>
         <Route path="/setup" element={<SetupPage onSaved={setSetup} />} />
         <Route path="/setup/research" element={<ResearchEditor />} />
-        <Route path="/setup/onboarding" element={<OnboardingList />} />
-        <Route path="/setup/onboarding/:id" element={<OnboardingDetail />} />
         <Route path="/tutorial" element={<TutorialPage />} />
         <Route path="/feedback" element={feedbackAvailable === null ? null : feedbackAvailable ? <Feedback /> : <Navigate to="/briefs" replace />} />
-        <Route path="/submit" element={<SubmitPage ready={setup.ready} />} />
+        <Route path="/submit" element={<SubmitPage ready={setup.ready} domainCheck={setup.domain_check === true} />} />
         <Route path="/briefs" element={<BriefsPage />} />
         <Route path="/briefs/:id" element={<BriefPage />} />
         <Route path="*" element={<Navigate to={setup.ready ? '/submit' : '/setup'} replace />} />

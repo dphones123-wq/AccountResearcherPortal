@@ -3,6 +3,7 @@
 export type KeyName = 'OPENAI_API_KEY' | 'EXA_API_KEY' | 'PARALLEL_API_KEY' | 'THEIRSTACK_API_KEY' | 'APOLLO_API_KEY';
 
 export interface SetupStatus {
+  domain_check?: boolean;
   backend: 'macos' | 'secret-tool' | 'dpapi' | 'file';
   ready: boolean;
   keys: Record<KeyName, { label: string; required: boolean; set: boolean }>;
@@ -59,12 +60,14 @@ export const saveKeys = (keys: Partial<Record<KeyName, string | null>>) =>
   call<SetupStatus>('/api/setup', { method: 'PUT', body: JSON.stringify(keys) });
 export const listJobs = () => call<{ jobs: LocalJob[]; active: string | null }>('/api/jobs');
 export const getJob = (id: string) => call<LocalJob>(`/api/jobs/${encodeURIComponent(id)}`);
-export const createJob = (job: { company: string; url: string; language: string }) =>
+export const createJob = (job: { company: string; url: string; language: string; account_id?: string; domain_confirmed?: boolean }) =>
   call<LocalJob>('/api/jobs', { method: 'POST', body: JSON.stringify(job) });
+export const searchLocalAccounts = (path: string, init?: RequestInit) => fetch(`/api${path}`, init);
 export const briefUrl = (id: string, download = false) => `/api/jobs/${encodeURIComponent(id)}/brief.pdf${download ? '?download=1' : ''}`;
 
 export interface LocalBriefData {
   pov_json: Record<string, unknown>;
+  revenue_headline?: string | null;
   personas_json: Record<string, unknown> | null;
   hooks_json: Record<string, unknown> | null;
   value_pyramid: Record<string, unknown> | null;
@@ -93,7 +96,7 @@ export const getResearchConfig = () => call<ResearchConfig>('/api/research-confi
 export const getResearchHistory = () => call<{ versions: ResearchVersion[] }>('/api/research-config/versions');
 export const getResearchVersion = (revision: number) => call<ResearchConfig>(`/api/research-config/versions/${revision}`);
 
-// Guided review: proposed prompt/profile changes and onboarding drafts are reviewed item by item and
+// Guided review: proposed prompt/profile changes are reviewed item by item and
 // only take effect after a named sign-off (prospect-research src/guided-review.mjs).
 export type ReviewGroup = 'products' | 'proof' | 'personas' | 'rules' | 'prompts';
 export interface ReviewComment { id: string; by: string | null; at: string; text: string }
@@ -112,9 +115,6 @@ export interface ReviewSummary {
 export interface ReviewSignoff { by: string; at: string; approved: number; edited: number; removed: number; flagged: number; comments: number }
 export interface ReviewView { items: ReviewItem[]; summary: ReviewSummary; signoff: ReviewSignoff | null; updatedAt: string | null }
 export interface ChangeReview extends ReviewView { baseRevision: number; stale: boolean; createdAt: string }
-export interface OnboardingInstall { revision: number; at: string }
-export interface OnboardingReview extends ReviewView { id: string; vendorName: string; vendorUrl?: string; installTarget: string | null; installable: boolean; installed?: OnboardingInstall | null }
-export interface OnboardingDraft { id: string; vendorName: string; generatedAt: string; total: number; pending: number; flagged: number; signoff: ReviewSignoff | null; installed?: OnboardingInstall | null }
 export type ReviewActionName = 'approve' | 'pending' | 'remove' | 'restore' | 'edit' | 'edit_approve' | 'revert' | 'comment' | 'delete_comment';
 export interface ReviewAction { id: string; action: ReviewActionName; value?: ProfileValue; text?: string; by?: string }
 export interface SignOff { by: string; confirm: boolean }
@@ -127,11 +127,3 @@ export const discardChanges = () => call<{ review: null }>('/api/research-config
 export const changeReviewAction = (action: ReviewAction) => post<{ review: ChangeReview }>('/api/research-config/review/action', action);
 export const approveAllChanges = (group?: ReviewGroup) => post<{ review: ChangeReview }>('/api/research-config/review/approve-all', { group });
 export const signOffChanges = (signoff: SignOff) => post<{ config: ResearchConfig }>('/api/research-config/review/signoff', signoff);
-
-const draftPath = (id: string) => `/api/onboarding/${encodeURIComponent(id)}`;
-export const listOnboarding = () => call<{ drafts: OnboardingDraft[] }>('/api/onboarding');
-export const getOnboarding = (id: string) => call<OnboardingReview>(draftPath(id));
-export const onboardingAction = (id: string, action: ReviewAction) => post<OnboardingReview>(`${draftPath(id)}/action`, action);
-export const approveAllOnboarding = (id: string, group?: ReviewGroup) => post<OnboardingReview>(`${draftPath(id)}/approve-all`, { group });
-export const signOffOnboarding = (id: string, signoff: SignOff) => post<OnboardingReview>(`${draftPath(id)}/signoff`, signoff);
-export const installOnboarding = (id: string) => post<{ config: ResearchConfig; review: OnboardingReview }>(`${draftPath(id)}/install`, {});

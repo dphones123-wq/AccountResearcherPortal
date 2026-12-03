@@ -1,12 +1,72 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import LocalApp from './LocalApp';
 import type { SetupStatus } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
 
-test('Setup links Parallel directly to its API Keys tab', async () => {
+test('submits a local snapshot account only after its ranked domain is confirmed', async () => {
+  const candidate = {
+    account_id: '0013u00001GP1HQAA1', name: 'Northstar Design Systems', website: 'https://northstar.no',
+    domains: ['design.northstar.no', 'northstar.no'], match: 'name_exact', rank_tier: 1,
+  };
+  const fetcher = vi.fn(async (path: string, _init?: RequestInit) => ({
+    ok: true, json: async () => path.startsWith('/api/account-search')
+      ? { candidates: [candidate], count: 1, no_match: false, interpreted_as: { kind: 'name', apex: null } }
+      : path === '/api/domain-check' ? { verdict: 'passes', description: 'Design software company' }
+      : path === '/api/jobs' ? { id: 'demo-job', company: candidate.name } : { ready: true, domain_check: true },
+  }));
+  vi.stubGlobal('fetch', fetcher);
+  render(<MemoryRouter initialEntries={['/submit']}><LocalApp /></MemoryRouter>);
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Company' }), { target: { value: 'Northstar' } });
+  fireEvent.mouseDown(await screen.findByRole('option', { name: /Northstar Design Systems/ }));
+  const submit = screen.getByRole('button', { name: 'Run Research' }) as HTMLButtonElement;
+  expect(submit.disabled).toBe(true);
+  expect(screen.queryByRole('button', { name: 'Use Norwegian' })).toBeNull();
+  await waitFor(() => expect(fetcher.mock.calls.some(([path]) => path === '/api/domain-check')).toBe(true));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm northstar.no' }));
+  expect(submit.disabled).toBe(false);
+  expect((screen.getByLabelText('Language') as HTMLSelectElement).value).toBe('en');
+  fireEvent.click(await screen.findByRole('button', { name: 'Use Norwegian' }));
+  fireEvent.click(submit);
+  await waitFor(() => expect(fetcher.mock.calls.some(([path, init]) => path === '/api/jobs' && init?.method === 'POST')).toBe(true));
+  const posted = fetcher.mock.calls.find(([path, init]) => path === '/api/jobs' && init?.method === 'POST');
+  expect(JSON.parse(String(posted?.[1]?.body))).toEqual({
+    company: candidate.name, url: 'https://northstar.no', language: 'norwegian',
+    account_id: candidate.account_id, domain_confirmed: true,
+  });
+  expect(await screen.findByText(`Research request submitted for ${candidate.name}.`)).toBeTruthy();
+});
+
+test('first-run Setup shows the free brief allowance alongside the API key fields', async () => {
+  const setup: SetupStatus = {
+    backend: 'macos',
+    ready: false,
+    keys: {
+      OPENAI_API_KEY: { label: 'OpenAI', required: true, set: false },
+      EXA_API_KEY: { label: 'Exa', required: true, set: false },
+      PARALLEL_API_KEY: { label: 'Parallel', required: true, set: false },
+      THEIRSTACK_API_KEY: { label: 'TheirStack', required: false, set: false },
+      APOLLO_API_KEY: { label: 'Apollo', required: false, set: false },
+    },
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => setup })));
+
+  render(<MemoryRouter initialEntries={['/']}><LocalApp /></MemoryRouter>);
+
+  const allowance = await screen.findByRole('region', { name: 'Free tiers cover about 23 briefs a month' });
+  const keyForm = screen.getByLabelText(/OpenAI/).closest('form');
+  expect(keyForm?.contains(allowance)).toBe(true);
+  expect(within(allowance).getByText(/requires a card on file/)).toBeTruthy();
+  expect(within(allowance).getByText(/\$10\/month covers about 43 briefs/)).toBeTruthy();
+  expect(within(allowance).getByText(/check your account for any signup credit/i)).toBeTruthy();
+  expect(within(allowance).getByText(/6–12 briefs with work email enrichment/)).toBeTruthy();
+  expect(within(allowance).getByText(/Figma provides your key/)).toBeTruthy();
+  expect(within(allowance).getByText(/send alerts but don’t stop charges/)).toBeTruthy();
+});
+
+test('Setup links OpenAI to Figma’s Opal and Parallel to its API Keys tab', async () => {
   const setup: SetupStatus = {
     backend: 'macos',
     ready: false,
@@ -23,8 +83,34 @@ test('Setup links Parallel directly to its API Keys tab', async () => {
   render(<MemoryRouter initialEntries={['/setup']}><LocalApp /></MemoryRouter>);
 
   const links = await screen.findAllByRole('link', { name: 'Get a key' });
+  expect(links[0].getAttribute('href')).toBe('https://app.opal.dev/search');
+  expect(links[0].parentElement?.textContent).toContain('In Opal, request “Access to OpenAI API Platform”, then create a key.');
   const parallel = links.find(link => link.getAttribute('href')?.startsWith('https://platform.parallel.ai'));
   expect(parallel?.getAttribute('href')).toBe('https://platform.parallel.ai/settings?tab=api-keys');
+});
+
+test.each(['/setup/onboarding', '/setup/onboarding/figma'])('removed draft route %s falls back to Setup when keys are missing', async (path) => {
+  const setup: SetupStatus = {
+    backend: 'macos',
+    ready: false,
+    keys: {
+      OPENAI_API_KEY: { label: 'OpenAI', required: true, set: false },
+      EXA_API_KEY: { label: 'Exa', required: true, set: false },
+      PARALLEL_API_KEY: { label: 'Parallel', required: true, set: false },
+      THEIRSTACK_API_KEY: { label: 'TheirStack', required: false, set: false },
+      APOLLO_API_KEY: { label: 'Apollo', required: false, set: false },
+    },
+  };
+  const fetchSetup = vi.fn(async (_path: string) => ({ ok: true, json: async () => setup }));
+  vi.stubGlobal('fetch', fetchSetup);
+
+  render(<MemoryRouter initialEntries={[path]}><LocalApp /></MemoryRouter>);
+
+  await screen.findByRole('heading', { name: 'Setup' });
+  expect(screen.getByRole('button', { name: 'Open editor' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: 'Onboarding drafts' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Review drafts' })).toBeNull();
+  expect(fetchSetup.mock.calls.some(([url]) => url.startsWith('/api/onboarding'))).toBe(false);
 });
 
 test('removing a key discards its draft without discarding other pending keys', async () => {
@@ -81,14 +167,25 @@ test('each key explains whether you need it in a popover', async () => {
 
   expect(await screen.findAllByRole('button', { name: /Do I need this\?/ })).toHaveLength(2);
   expect(screen.queryByRole('tooltip')).toBeNull();
+
+  const [openai, exa] = screen.getAllByRole('button', { name: 'What is this for?' });
+  fireEvent.pointerOver(openai, { pointerType: 'mouse' });
+  expect(screen.getByRole('tooltip').textContent).toContain('Cost: Figma provides your key');
+  fireEvent.pointerOut(openai, { pointerType: 'mouse' });
+  fireEvent.pointerOver(exa, { pointerType: 'mouse' });
+  expect(screen.getByRole('tooltip').textContent).toContain('Cost: The free $10/month covers about 43 briefs');
+  fireEvent.pointerOut(exa, { pointerType: 'mouse' });
+
   fireEvent.click(screen.getByRole('button', { name: /Why is this required\?/ }));
   expect(screen.getByRole('tooltip').textContent).toContain('Major factual errors fell from 4 to 1');
+  expect(screen.getByRole('tooltip').textContent).toContain('Cost: The free $5/month credit requires a card on file and covers about 23 briefs');
   fireEvent.keyDown(document.body, { key: 'Escape' });
   expect(screen.queryByRole('tooltip')).toBeNull();
 
   const apollo = screen.getAllByRole('button', { name: /Do I need this\?/ })[1];
   fireEvent.pointerOver(apollo, { pointerType: 'mouse' });
   expect(screen.getByRole('tooltip').textContent).toContain('Verified work emails');
+  expect(screen.getByRole('tooltip').textContent).toContain('Cost: 75 free credits/month cover about 6–12 briefs');
   fireEvent.click(apollo);
   expect(screen.getByRole('tooltip')).toBeTruthy();
   fireEvent.click(apollo);
