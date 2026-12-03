@@ -37,14 +37,36 @@ export interface ResearchConfig extends ResearchVersion {
 }
 export interface ResearchIssue { id: string; message: string; path?: string }
 
+export interface ProviderPreflightItem {
+  id: string;
+  name: string;
+  key: KeyName;
+  status: 'ok' | 'out_of_credits' | 'unavailable';
+  http_status: number | null;
+  message: string | null;
+  billing_url: string;
+  fallback: string;
+  quality_warning: string;
+}
+
 export class LocalApiError extends Error {
   readonly issues: ResearchIssue[];
   readonly status?: number;
+  readonly code?: string;
+  readonly outOfCredits?: ProviderPreflightItem[];
 
-  constructor(message: string, issues: ResearchIssue[] = [], status?: number) {
+  constructor(
+    message: string,
+    issues: ResearchIssue[] = [],
+    status?: number,
+    code?: string,
+    outOfCredits?: ProviderPreflightItem[],
+  ) {
     super(message);
     this.issues = issues;
     this.status = status;
+    this.code = code;
+    this.outOfCredits = outOfCredits;
   }
 }
 
@@ -54,7 +76,15 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
     headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new LocalApiError(body.error || `Request failed (${res.status})`, body.issues, res.status);
+  if (!res.ok) {
+    throw new LocalApiError(
+      body.error || `Request failed (${res.status})`,
+      body.issues,
+      res.status,
+      typeof body.code === 'string' ? body.code : undefined,
+      Array.isArray(body.out_of_credits) ? body.out_of_credits : undefined,
+    );
+  }
   return body as T;
 }
 
@@ -63,8 +93,14 @@ export const saveKeys = (keys: Partial<Record<KeyName, string | null>>) =>
   call<SetupStatus>('/api/setup', { method: 'PUT', body: JSON.stringify(keys) });
 export const listJobs = () => call<{ jobs: LocalJob[]; active: string | null }>('/api/jobs');
 export const getJob = (id: string) => call<LocalJob>(`/api/jobs/${encodeURIComponent(id)}`);
-export const createJob = (job: { company: string; url: string; language: string; account_id?: string; domain_confirmed?: boolean }) =>
-  call<LocalJob>('/api/jobs', { method: 'POST', body: JSON.stringify(job) });
+export const createJob = (job: {
+  company: string;
+  url: string;
+  language: string;
+  account_id?: string;
+  domain_confirmed?: boolean;
+  allow_fallback?: boolean;
+}) => call<LocalJob>('/api/jobs', { method: 'POST', body: JSON.stringify(job) });
 export const searchLocalAccounts = (path: string, init?: RequestInit) => fetch(`/api${path}`, init);
 export const briefUrl = (id: string, download = false) => `/api/jobs/${encodeURIComponent(id)}/brief.pdf${download ? '?download=1' : ''}`;
 
