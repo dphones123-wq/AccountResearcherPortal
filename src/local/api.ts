@@ -4,6 +4,9 @@ export type KeyName = 'OPENAI_API_KEY' | 'EXA_API_KEY' | 'PARALLEL_API_KEY' | 'T
 
 export interface SetupStatus {
   domain_check?: boolean;
+  whitespace_snapshot?:
+    | { state: 'ok'; row_count: number; exported_at: string }
+    | { state: 'missing' | 'unreadable'; reason: string };
   backend: 'macos' | 'secret-tool' | 'dpapi' | 'file';
   ready: boolean;
   keys: Record<KeyName, { label: string; required: boolean; set: boolean }>;

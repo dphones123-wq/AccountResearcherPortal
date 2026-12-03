@@ -29,6 +29,7 @@ const inputStyle: React.CSSProperties = {
 };
 const labelStyle: React.CSSProperties = { display: 'block', fontSize: 13, fontWeight: 500, marginBottom: 6 };
 const hintStyle: React.CSSProperties = { fontSize: 12, color: 'var(--text-tertiary)', marginTop: 4 };
+const snapshotUnavailable = 'Whitespace data is unavailable. Reinstall Account Researcher or contact Daniel.';
 const headerStyle: React.CSSProperties = {
   display: 'flex', justifyContent: 'space-between', alignItems: 'center',
   borderBottom: '1px solid var(--border)', paddingBottom: 20, marginBottom: 24,
@@ -295,6 +296,13 @@ function SetupPage({ onSaved }: { onSaved: (s: SetupStatus) => void }) {
           OpenAI, Exa and Parallel keys are required; Apollo and TheirStack are optional. Keys are saved in {storeLabel[status.backend]} and never leave this computer except to call that provider.
         </p>
       )}
+      {status?.whitespace_snapshot && (
+        status.whitespace_snapshot.state === 'ok'
+          ? <p style={{ ...hintStyle, marginBottom: 16 }}>
+            Whitespace data installed · {status.whitespace_snapshot.row_count.toLocaleString()} accounts · {status.whitespace_snapshot.exported_at.slice(0, 10)}
+          </p>
+          : <Banner type="warning" style={{ marginBottom: 16 }}>{snapshotUnavailable} {status.whitespace_snapshot.reason}</Banner>
+      )}
       {error && <Banner type="error" style={{ marginBottom: 16 }}>{error}</Banner>}
       {status && (
         <form onSubmit={save}>
@@ -354,7 +362,9 @@ function SetupPage({ onSaved }: { onSaved: (s: SetupStatus) => void }) {
   );
 }
 
-function SubmitPage({ ready, domainCheck }: { ready: boolean; domainCheck: boolean }) {
+function SubmitPage({ ready, domainCheck, snapshot }: {
+  ready: boolean; domainCheck: boolean; snapshot?: SetupStatus['whitespace_snapshot'];
+}) {
   usePageTitle('New brief');
   const navigate = useNavigate();
   const [selection, setSelection] = useState<AccountSelection | null>(null);
@@ -365,7 +375,9 @@ function SubmitPage({ ready, domainCheck }: { ready: boolean; domainCheck: boole
   const confirmed = confirmedDomain(selection);
   useEffect(() => { setLanguage(prev => nextLanguageState(prev, confirmed) ?? prev); }, [confirmed]);
   const suggested = language.detected ? LANGUAGE_LABEL[language.detected] : null;
-  const enabled = ready && !!confirmed && !submitting;
+  const snapshotUnavailableForPicker = snapshot !== undefined && snapshot.state !== 'ok';
+  const enabled = ready && !!confirmed && !submitting
+    && !(snapshotUnavailableForPicker && selection?.kind === 'whitespace_account');
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -406,6 +418,7 @@ function SubmitPage({ ready, domainCheck }: { ready: boolean; domainCheck: boole
           Add your OpenAI, Exa and Parallel keys in <a href="setup" onClick={e => { e.preventDefault(); navigate('/setup'); }} style={{ color: 'inherit' }}>Setup</a> before running a brief.
         </Banner>
       )}
+      {snapshotUnavailableForPicker && <Banner type="warning" style={{ marginBottom: 16 }}>{snapshotUnavailable}</Banner>}
       {error && <Banner type="error" style={{ marginBottom: 16 }}>{error}</Banner>}
       <form onSubmit={submit}>
         <div style={{ marginBottom: 16 }}>
@@ -593,7 +606,7 @@ export default function LocalApp() {
         <Route path="/setup/research" element={<ResearchEditor />} />
         <Route path="/tutorial" element={<TutorialPage />} />
         <Route path="/feedback" element={feedbackAvailable === null ? null : feedbackAvailable ? <Feedback /> : <Navigate to="/briefs" replace />} />
-        <Route path="/submit" element={<SubmitPage ready={setup.ready} domainCheck={setup.domain_check === true} />} />
+        <Route path="/submit" element={<SubmitPage ready={setup.ready} domainCheck={setup.domain_check === true} snapshot={setup.whitespace_snapshot} />} />
         <Route path="/briefs" element={<BriefsPage />} />
         <Route path="/briefs/:id" element={<BriefPage />} />
         <Route path="*" element={<Navigate to={setup.ready ? '/submit' : '/setup'} replace />} />
