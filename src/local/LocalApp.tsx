@@ -375,9 +375,8 @@ function SubmitPage({ ready, domainCheck, snapshot }: {
   const confirmed = confirmedDomain(selection);
   useEffect(() => { setLanguage(prev => nextLanguageState(prev, confirmed) ?? prev); }, [confirmed]);
   const suggested = language.detected ? LANGUAGE_LABEL[language.detected] : null;
-  const snapshotUnavailableForPicker = snapshot !== undefined && snapshot.state !== 'ok';
-  const enabled = ready && !!confirmed && !submitting
-    && !(snapshotUnavailableForPicker && selection?.kind === 'whitespace_account');
+  const snapshotNotReady = snapshot?.state !== 'ok';
+  const enabled = ready && !snapshotNotReady && !!confirmed && !submitting;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -418,7 +417,7 @@ function SubmitPage({ ready, domainCheck, snapshot }: {
           Add your OpenAI, Exa and Parallel keys in <a href="setup" onClick={e => { e.preventDefault(); navigate('/setup'); }} style={{ color: 'inherit' }}>Setup</a> before running a brief.
         </Banner>
       )}
-      {snapshotUnavailableForPicker && <Banner type="warning" style={{ marginBottom: 16 }}>{snapshotUnavailable}</Banner>}
+      {snapshotNotReady && <Banner type="warning" style={{ marginBottom: 16 }}>{snapshotUnavailable}</Banner>}
       {error && <Banner type="error" style={{ marginBottom: 16 }}>{error}</Banner>}
       <form onSubmit={submit}>
         <div style={{ marginBottom: 16 }}>

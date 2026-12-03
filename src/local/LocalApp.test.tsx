@@ -77,12 +77,16 @@ test('a missing snapshot warns on New brief and blocks a picked account even if 
   expect(fetcher.mock.calls.some(([path, init]) => path === '/api/jobs' && init?.method === 'POST')).toBe(false);
 });
 
-test('a new prospect can still be researched without the snapshot', async () => {
+test.each([
+  { state: 'ok', row_count: 1, exported_at: '2026-12-03T00:00:00Z' },
+  { state: 'missing', reason: 'Missing snapshot.' },
+  { state: 'unreadable', reason: 'Invalid snapshot.' },
+] as const)('a new prospect can only be researched with an installed snapshot ($state)', async whitespace_snapshot => {
   const fetcher = vi.fn(async (...[path]: [string, RequestInit?]) => ({
     ok: true, json: async () => path.startsWith('/api/account-search')
       ? { query: 'New Company', candidates: [], count: 0, no_match: true, interpreted_as: { kind: 'name', apex: null } }
       : path === '/api/jobs' ? { id: 'demo-job', company: 'New Company' }
-        : { ready: true, whitespace_snapshot: { state: 'unreadable', reason: 'Invalid snapshot.' } },
+        : { ready: true, whitespace_snapshot },
   }));
   vi.stubGlobal('fetch', fetcher);
   render(<MemoryRouter initialEntries={['/submit']}><LocalApp /></MemoryRouter>);
@@ -90,6 +94,15 @@ test('a new prospect can still be researched without the snapshot', async () => 
   fireEvent.click(await screen.findByRole('button', { name: /This is a new prospect/ }));
   fireEvent.change(screen.getByRole('textbox', { name: 'Company domain' }), { target: { value: 'new.example' } });
   fireEvent.click(screen.getByRole('button', { name: 'Use this domain' }));
+  const submit = screen.getByRole('button', { name: 'Run Research' }) as HTMLButtonElement;
+  if (whitespace_snapshot.state !== 'ok') {
+    expect(screen.getByText(/Reinstall Account Researcher/)).toBeTruthy();
+    expect(submit.disabled).toBe(true);
+    fireEvent.submit(submit.form!);
+    expect(fetcher.mock.calls.some(([path, init]) => path === '/api/jobs' && init?.method === 'POST')).toBe(false);
+    return;
+  }
+  expect(submit.disabled).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: 'Run Research' }));
   expect(await screen.findByText('Research request submitted for New Company.')).toBeTruthy();
   const posted = fetcher.mock.calls.find(([path, init]) => path === '/api/jobs' && init?.method === 'POST');
