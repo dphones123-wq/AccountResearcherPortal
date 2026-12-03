@@ -375,7 +375,7 @@ function SubmitPage({ ready, domainCheck, snapshot }: {
   const confirmed = confirmedDomain(selection);
   useEffect(() => { setLanguage(prev => nextLanguageState(prev, confirmed) ?? prev); }, [confirmed]);
   const suggested = language.detected ? LANGUAGE_LABEL[language.detected] : null;
-  const snapshotNotReady = snapshot?.state !== 'ok';
+  const snapshotNotReady = snapshot !== undefined && snapshot.state !== 'ok';
   const enabled = ready && !snapshotNotReady && !!confirmed && !submitting;
 
   async function submit(e: React.FormEvent) {

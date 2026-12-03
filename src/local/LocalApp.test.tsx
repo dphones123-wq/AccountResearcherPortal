@@ -81,12 +81,14 @@ test.each([
   { state: 'ok', row_count: 1, exported_at: '2026-12-03T00:00:00Z' },
   { state: 'missing', reason: 'Missing snapshot.' },
   { state: 'unreadable', reason: 'Invalid snapshot.' },
-] as const)('a new prospect can only be researched with an installed snapshot ($state)', async whitespace_snapshot => {
+  { state: 'unreported' },
+] as const)('New brief handles new-prospect submissions with snapshot status $state', async snapshot => {
+  const setup = { ready: true, ...(snapshot.state !== 'unreported' && { whitespace_snapshot: snapshot }) };
   const fetcher = vi.fn(async (...[path]: [string, RequestInit?]) => ({
     ok: true, json: async () => path.startsWith('/api/account-search')
       ? { query: 'New Company', candidates: [], count: 0, no_match: true, interpreted_as: { kind: 'name', apex: null } }
       : path === '/api/jobs' ? { id: 'demo-job', company: 'New Company' }
-        : { ready: true, whitespace_snapshot },
+        : setup,
   }));
   vi.stubGlobal('fetch', fetcher);
   render(<MemoryRouter initialEntries={['/submit']}><LocalApp /></MemoryRouter>);
@@ -95,13 +97,14 @@ test.each([
   fireEvent.change(screen.getByRole('textbox', { name: 'Company domain' }), { target: { value: 'new.example' } });
   fireEvent.click(screen.getByRole('button', { name: 'Use this domain' }));
   const submit = screen.getByRole('button', { name: 'Run Research' }) as HTMLButtonElement;
-  if (whitespace_snapshot.state !== 'ok') {
+  if (snapshot.state === 'missing' || snapshot.state === 'unreadable') {
     expect(screen.getByText(/Reinstall Account Researcher/)).toBeTruthy();
     expect(submit.disabled).toBe(true);
     fireEvent.submit(submit.form!);
     expect(fetcher.mock.calls.some(([path, init]) => path === '/api/jobs' && init?.method === 'POST')).toBe(false);
     return;
   }
+  expect(screen.queryByText(/Reinstall Account Researcher/)).toBeNull();
   expect(submit.disabled).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: 'Run Research' }));
   expect(await screen.findByText('Research request submitted for New Company.')).toBeTruthy();
