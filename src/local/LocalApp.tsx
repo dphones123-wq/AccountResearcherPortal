@@ -21,7 +21,7 @@ import {
 } from '../lib/language-detect';
 import {
   getSetup, saveKeys, listJobs, getJob, createJob, briefUrl, supportsFeedback, searchLocalAccounts,
-  type SetupStatus, type LocalJob, type KeyName,
+  LocalApiError, type SetupStatus, type LocalJob, type KeyName, type ProviderPreflightItem,
 } from './api';
 
 const inputStyle: React.CSSProperties = {
@@ -372,16 +372,17 @@ function SubmitPage({ ready, domainCheck, snapshot }: {
   const [selection, setSelection] = useState<AccountSelection | null>(null);
   const [language, setLanguage] = useState(() => initialLanguageState(null));
   const [submittedJob, setSubmittedJob] = useState<LocalJob | null>(null);
+  const [creditIssues, setCreditIssues] = useState<ProviderPreflightItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const confirmed = confirmedDomain(selection);
   useEffect(() => { setLanguage(prev => nextLanguageState(prev, confirmed) ?? prev); }, [confirmed]);
+  useEffect(() => { setCreditIssues(null); }, [selection?.name, confirmed]);
   const suggested = language.detected ? LANGUAGE_LABEL[language.detected] : null;
   const snapshotNotReady = snapshot !== undefined && snapshot.state !== 'ok';
   const enabled = ready && !snapshotNotReady && !!confirmed && !submitting;
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  async function runSubmission(allowFallback = false) {
     if (!enabled || !selection || !confirmed) return;
     setSubmitting(true); setError(null);
     try {
@@ -391,11 +392,23 @@ function SubmitPage({ ready, domainCheck, snapshot }: {
         ...(selection.kind === 'whitespace_account'
           ? { account_id: selection.account_id, domain_confirmed: selection.domain_confirmed }
           : {}),
+        ...(allowFallback ? { allow_fallback: true } : {}),
       });
+      setCreditIssues(null);
       setSubmittedJob(job);
     } catch (err) {
-      setError((err as Error).message);
+      if (err instanceof LocalApiError && err.code === 'PROVIDER_OUT_OF_CREDITS' && err.outOfCredits?.length) {
+        setCreditIssues(err.outOfCredits);
+      } else {
+        setCreditIssues(null);
+        setError((err as Error).message);
+      }
     } finally { setSubmitting(false); }
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    await runSubmission(false);
   }
 
   if (submittedJob) return (
@@ -421,6 +434,34 @@ function SubmitPage({ ready, domainCheck, snapshot }: {
       )}
       {snapshotNotReady && <Banner type="warning" style={{ marginBottom: 16 }}>{snapshotUnavailable}</Banner>}
       {error && <Banner type="error" style={{ marginBottom: 16 }}>{error}</Banner>}
+      {creditIssues && creditIssues.length > 0 && (
+        <Banner type="warning" style={{ marginBottom: 16 }}>
+          <div style={{ fontWeight: 600, marginBottom: 6 }}>
+            {creditIssues.map(p => p.name).join(', ')} {creditIssues.length === 1 ? 'is' : 'are'} out of credits
+          </div>
+          <p style={{ margin: '0 0 8px' }}>
+            You can pause now to add credits, or continue using the fallback. Continuing with the fallback means output quality may be lower.
+          </p>
+          <ul style={{ margin: '0 0 12px', paddingInlineStart: 18 }}>
+            {creditIssues.map(p => (
+              <li key={p.id} style={{ marginBottom: 4 }}>
+                <strong>{p.name}:</strong> fallback uses {p.fallback}. {p.quality_warning}{' '}
+                <a href={p.billing_url} target="_blank" rel="noreferrer" style={{ color: 'inherit', textDecoration: 'underline' }}>
+                  Add {p.name} credits
+                </a>
+              </li>
+            ))}
+          </ul>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" style={primaryButton(!submitting)} disabled={submitting} onClick={() => setCreditIssues(null)}>
+              Pause to add credits
+            </button>
+            <button type="button" style={ghostButton} disabled={submitting} onClick={() => runSubmission(true)}>
+              {submitting ? 'Starting...' : 'Continue with fallback'}
+            </button>
+          </div>
+        </Banner>
+      )}
       <form onSubmit={submit}>
         <div style={{ marginBottom: 16 }}>
           <AccountSearch value={selection} onChange={setSelection} label="Company" autoFocus allowNewProspect domainCheck={domainCheck}

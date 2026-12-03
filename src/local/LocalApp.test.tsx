@@ -377,3 +377,72 @@ test('Setup points new users to the narrated tutorial, which plays in the app', 
   await screen.findByRole('heading', { name: /^Tutorial/ });
   await waitFor(() => expect(container.querySelector('video')?.getAttribute('src')).toMatch(/tutorial\/guided-review\.mp4$/));
 });
+
+test('shows provider out-of-credits warning with pause and continue-with-fallback choices on Parallel 402', async () => {
+  const fetcher = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path.startsWith('/api/account-search')) {
+      return { ok: true, status: 200, json: async () => ({ candidates: [candidate], count: 1, no_match: false, interpreted_as: { kind: 'name', apex: null } }) };
+    }
+    if (path === '/api/domain-check') {
+      return { ok: true, status: 200, json: async () => ({ verdict: 'passes', description: 'Design software company' }) };
+    }
+    if (path === '/api/jobs' && init?.method === 'POST') {
+      const body = JSON.parse(String(init.body));
+      if (!body.allow_fallback) {
+        return {
+          ok: false,
+          status: 402,
+          json: async () => ({
+            error: 'Parallel is out of credits.',
+            code: 'PROVIDER_OUT_OF_CREDITS',
+            out_of_credits: [{
+              id: 'parallel',
+              name: 'Parallel',
+              key: 'PARALLEL_API_KEY',
+              status: 'out_of_credits',
+              http_status: 402,
+              message: 'Insufficient credit in account.',
+              billing_url: 'https://platform.parallel.ai/settings?tab=billing',
+              fallback: 'Exa and OpenAI web search',
+              quality_warning: 'Deep page reading and multi-year news coverage may be shallower.',
+            }],
+          }),
+        };
+      }
+      return { ok: true, status: 201, json: async () => ({ id: 'fallback-job', company: candidate.name }) };
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ ready: true, domain_check: true, whitespace_snapshot: { state: 'ok', row_count: 1, exported_at: '2026-12-03T00:00:00Z' } }),
+    };
+  });
+  vi.stubGlobal('fetch', fetcher);
+
+  render(<MemoryRouter initialEntries={['/submit']}><LocalApp /></MemoryRouter>);
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Company' }), { target: { value: 'Northstar' } });
+  fireEvent.mouseDown(await screen.findByRole('option', { name: /Northstar Design Systems/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm northstar.no' }));
+
+  // First attempt triggers Parallel 402 warning
+  fireEvent.click(screen.getByRole('button', { name: 'Run Research' }));
+  expect(await screen.findByText('Parallel is out of credits')).toBeTruthy();
+  expect(screen.getByText(/output quality may be lower/i)).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Add Parallel credits' }).getAttribute('href')).toBe('https://platform.parallel.ai/settings?tab=billing');
+
+  // Choosing Pause keeps the rep on the form without submitting a fallback run
+  fireEvent.click(screen.getByRole('button', { name: 'Pause to add credits' }));
+  expect(screen.queryByText('Parallel is out of credits')).toBeNull();
+  expect(screen.queryByText(`Research request submitted for ${candidate.name}.`)).toBeNull();
+
+  // Retrying and choosing Continue with fallback sends allow_fallback: true and starts the brief
+  fireEvent.click(screen.getByRole('button', { name: 'Run Research' }));
+  expect(await screen.findByText('Parallel is out of credits')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Continue with fallback' }));
+
+  expect(await screen.findByText(`Research request submitted for ${candidate.name}.`)).toBeTruthy();
+  const jobPosts = fetcher.mock.calls.filter(([path, init]) => path === '/api/jobs' && init?.method === 'POST');
+  expect(jobPosts.length).toBe(3);
+  expect(JSON.parse(String(jobPosts[0][1]?.body)).allow_fallback).toBeUndefined();
+  expect(JSON.parse(String(jobPosts[2][1]?.body)).allow_fallback).toBe(true);
+});
