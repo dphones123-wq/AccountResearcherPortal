@@ -1,5 +1,5 @@
 // Pure brief presentation shared by hosted and laptop editions. No auth, Supabase or Worker imports.
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { ChevronDown, ExternalLink } from 'lucide-react';
 import { formatMoney } from '../lib/account-format';
 import { servicesArrFloor, foundServiceTriggers } from '../lib/services-value';
@@ -660,56 +660,264 @@ function DataRow({
 /*  Utility: inline markdown + cited prose                             */
 /* ------------------------------------------------------------------ */
 
-function IntelInline({ text }: { text: string }) {
+interface ResolvedCitation {
+  n: number;
+  src: any;
+}
+
+interface DeepDiveCitationResolver {
+  byUrl: (url: string, label?: string) => ResolvedCitation;
+  byNumber: (n: number) => ResolvedCitation;
+}
+
+function normalizeCitationUrl(rawUrl: string): string {
+  try {
+    const u = new URL(rawUrl);
+    for (const key of [...u.searchParams.keys()]) {
+      if (key.toLowerCase().startsWith('utm_')) u.searchParams.delete(key);
+    }
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    const path = u.pathname.replace(/\/+$/, '') || '/';
+    const search = u.searchParams.toString();
+    return `${host}${path}${search ? `?${search}` : ''}`;
+  } catch {
+    return rawUrl.trim().replace(/\/+$/, '').toLowerCase();
+  }
+}
+
+const MD_LINK_URL_SRC = 'https?:\\/\\/(?:[^\\s()]|\\([^\\s()]*\\))+';
+const MD_LINK_SRC = `\\[([^\\]]+)\\]\\((${MD_LINK_URL_SRC})\\)`;
+const MD_LINK_NC_SRC = `\\[[^\\]]+\\]\\(${MD_LINK_URL_SRC}\\)`;
+
+function buildDeepDiveCitations(
+  cleanIntel: string,
+  sources?: any[],
+  intelSources?: any[],
+): DeepDiveCitationResolver {
+  const urlMap = new Map<string, ResolvedCitation>();
+  const numMap = new Map<number, any>();
+  let maxNum = 0;
+
+  for (let idx = 0; idx < (sources?.length || 0); idx++) {
+    const s = sources![idx];
+    const n = typeof s === 'object' && typeof s?.citation_number === 'number' ? s.citation_number : idx + 1;
+    if (n > maxNum) maxNum = n;
+    if (!numMap.has(n)) numMap.set(n, s);
+    const url = typeof s === 'string' ? s : (s?.url || s?.source || '');
+    if (url && url.startsWith('http')) {
+      const key = normalizeCitationUrl(url);
+      if (!urlMap.has(key)) urlMap.set(key, { n, src: s });
+    }
+  }
+
+  const intelMetaMap = new Map<string, any>();
+  for (const s of intelSources || []) {
+    const url = typeof s === 'string' ? s : (s?.url || '');
+    if (url && url.startsWith('http')) {
+      const key = normalizeCitationUrl(url);
+      if (!intelMetaMap.has(key)) intelMetaMap.set(key, s);
+    }
+  }
+
+  const withLinkFragment = (existing: ResolvedCitation, rawUrl: string): ResolvedCitation => {
+    try {
+      const incoming = new URL(rawUrl);
+      const baseUrl = typeof existing.src === 'string' ? existing.src : (existing.src?.url || '');
+      if (!baseUrl) return existing;
+      const target = new URL(baseUrl);
+      if (target.hash === incoming.hash) return existing;
+      target.hash = incoming.hash;
+      const updatedUrl = target.toString();
+      return {
+        n: existing.n,
+        src: typeof existing.src === 'string' ? updatedUrl : { ...existing.src, url: updatedUrl },
+      };
+    } catch {
+      return existing;
+    }
+  };
+
+  const registerUrl = (rawUrl: string, label?: string): ResolvedCitation => {
+    const key = normalizeCitationUrl(rawUrl);
+    const existing = urlMap.get(key);
+    if (existing) return withLinkFragment(existing, rawUrl);
+    const meta = intelMetaMap.get(key);
+    let hostname = rawUrl;
+    try { hostname = new URL(rawUrl).hostname.replace(/^www\./, ''); } catch {}
+    const title = (typeof meta === 'object' && meta?.title) || (label && label.trim()) || hostname;
+    const n = ++maxNum;
+    const src = {
+      citation_number: n,
+      url: rawUrl,
+      source: title,
+      title,
+      ...(typeof meta === 'object' && meta?.published_date ? { published_date: meta.published_date } : {}),
+    };
+    const entry = { n, src };
+    urlMap.set(key, entry);
+    return entry;
+  };
+
+  // Pre-scan in document order so citation numbers are deterministic regardless of section open state
+  const scanRx = new RegExp(`\\[SOURCE:\\s*(https?:\\/\\/[^\\]]+)\\]|${MD_LINK_SRC}`, 'g');
+  let m: RegExpExecArray | null;
+  while ((m = scanRx.exec(cleanIntel)) !== null) {
+    if (m[1]) registerUrl(m[1]);
+    else if (m[3]) registerUrl(m[3], m[2]);
+  }
+
+  return {
+    byUrl: (url: string, label?: string) => registerUrl(url, label),
+    byNumber: (n: number) => ({ n, src: numMap.get(n) ?? sources?.[n - 1] }),
+  };
+}
+
+function CitationBadge({ n, src, onCitationClick }: {
+  n: number;
+  src?: any;
+  onCitationClick?: (index: number, source: any, event: React.MouseEvent) => void;
+}) {
+  const url = src ? (typeof src === 'string' ? src : (src?.url || src?.source || '')) : '';
+  if (url && url.startsWith('http') && onCitationClick && src) {
+    return (
+      <sup>
+        <span
+          role="button"
+          tabIndex={0}
+          onClick={(e) => { e.stopPropagation(); onCitationClick(n - 1, src, e); }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              e.stopPropagation();
+              onCitationClick(n - 1, src, e as unknown as React.MouseEvent);
+            }
+          }}
+          style={{
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            minWidth: 18, height: 18, padding: '0 3px', boxSizing: 'border-box',
+            borderRadius: 4,
+            background: '#EEEDFE', color: '#534AB7',
+            fontSize: 11, fontWeight: 500, cursor: 'pointer',
+            border: '0.5px solid #AFA9EC',
+            verticalAlign: 'middle', margin: '0 1px',
+            fontFamily: 'DM Sans, sans-serif', lineHeight: 1,
+          }}
+        >
+          {n}
+        </span>
+      </sup>
+    );
+  }
+  if (url && url.startsWith('http')) {
+    return (
+      <sup>
+        <a href={url} target="_blank" rel="noopener noreferrer"
+          style={{ color: COLORS.purple, textDecoration: 'none', cursor: 'pointer' }}>
+          [{n}]
+        </a>
+      </sup>
+    );
+  }
+  return <sup style={{ color: COLORS.faint }}>[{n}]</sup>;
+}
+
+function IntelInline({ text, citations, onCitationClick }: {
+  text: string;
+  citations?: DeepDiveCitationResolver;
+  onCitationClick?: (index: number, source: any, event: React.MouseEvent) => void;
+}) {
   const parts: React.ReactNode[] = [];
-  let remaining = text;
   let key = 0;
 
-  while (remaining.length > 0) {
-    const boldIdx = remaining.indexOf('**');
-    const srcIdx = remaining.indexOf('[SOURCE:');
-    const nextIdx = Math.min(
-      boldIdx >= 0 ? boldIdx : Infinity,
-      srcIdx >= 0 ? srcIdx : Infinity
-    );
+  const tokenRx = new RegExp(
+    `\\*\\*(?<bold>[^*]+)\\*\\*` +
+    `|\\(\\s*(?<parenLinks>${MD_LINK_NC_SRC}(?:\\s*[,;]\\s*${MD_LINK_NC_SRC})*)\\s*\\)` +
+    `|\\[(?<linkLabel>[^\\]]+)\\]\\((?<linkUrl>${MD_LINK_URL_SRC})\\)` +
+    `|\\[SOURCE:\\s*(?<sourceUrl>https?:\\/\\/[^\\]]+)\\]` +
+    `|\\[(?<citeNum>\\d+)\\]`,
+    'g',
+  );
+  const linkPairRx = new RegExp(MD_LINK_SRC, 'g');
 
-    if (nextIdx === Infinity) {
-      parts.push(<span key={key++}>{remaining}</span>);
-      break;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = tokenRx.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(<span key={key++}>{text.slice(lastIndex, match.index)}</span>);
     }
 
-    if (nextIdx > 0) {
-      parts.push(<span key={key++}>{remaining.slice(0, nextIdx)}</span>);
-    }
-
-    if (nextIdx === boldIdx) {
-      const closeIdx = remaining.indexOf('**', boldIdx + 2);
-      if (closeIdx > boldIdx) {
-        parts.push(<strong key={key++} style={{ color: COLORS.body }}>{remaining.slice(boldIdx + 2, closeIdx)}</strong>);
-        remaining = remaining.slice(closeIdx + 2);
-      } else {
-        parts.push(<span key={key++}>{remaining.slice(boldIdx, boldIdx + 2)}</span>);
-        remaining = remaining.slice(boldIdx + 2);
-      }
-    } else {
-      const closeIdx = remaining.indexOf(']', srcIdx);
-      if (closeIdx > srcIdx) {
-        const urlMatch = remaining.slice(srcIdx, closeIdx + 1).match(/\[SOURCE:\s*(https?:\/\/[^\]]+)\]/);
-        if (urlMatch) {
-          let hostname = urlMatch[1];
-          try { hostname = new URL(urlMatch[1]).hostname; } catch {}
+    const g = match.groups || {};
+    if (g.bold !== undefined) {
+      parts.push(<strong key={key++} style={{ color: COLORS.body }}>{g.bold}</strong>);
+    } else if (g.parenLinks !== undefined) {
+      const seen = new Set<string>();
+      linkPairRx.lastIndex = 0;
+      let lm: RegExpExecArray | null;
+      while ((lm = linkPairRx.exec(g.parenLinks)) !== null) {
+        const label = lm[1];
+        const url = lm[2];
+        if (citations) {
+          const resolved = citations.byUrl(url, label);
+          const resolvedUrl = typeof resolved.src === 'string' ? resolved.src : (resolved.src?.url || '');
+          const dedupeKey = `${resolved.n}|${resolvedUrl}`;
+          if (!seen.has(dedupeKey)) {
+            seen.add(dedupeKey);
+            parts.push(<CitationBadge key={key++} n={resolved.n} src={resolved.src} onCitationClick={onCitationClick} />);
+          }
+        } else {
           parts.push(
-            <a key={key++} href={urlMatch[1]} target="_blank" rel="noopener noreferrer"
-              style={{ fontSize: 11, color: COLORS.purple, textDecoration: 'none' }}
-            >[{hostname}]</a>
+            <a key={key++} href={url} target="_blank" rel="noopener noreferrer"
+              style={{ fontSize: 11, color: COLORS.purple, textDecoration: 'none' }}>
+              [{label}]
+            </a>
           );
         }
-        remaining = remaining.slice(closeIdx + 1);
+      }
+    } else if (g.linkUrl !== undefined) {
+      const label = g.linkLabel;
+      const url = g.linkUrl;
+      if (citations) {
+        const resolved = citations.byUrl(url, label);
+        parts.push(<CitationBadge key={key++} n={resolved.n} src={resolved.src} onCitationClick={onCitationClick} />);
       } else {
-        parts.push(<span key={key++}>{remaining.slice(srcIdx, srcIdx + 8)}</span>);
-        remaining = remaining.slice(srcIdx + 8);
+        parts.push(
+          <a key={key++} href={url} target="_blank" rel="noopener noreferrer"
+            style={{ fontSize: 11, color: COLORS.purple, textDecoration: 'none' }}>
+            [{label}]
+          </a>
+        );
+      }
+    } else if (g.sourceUrl !== undefined) {
+      const url = g.sourceUrl;
+      if (citations) {
+        const resolved = citations.byUrl(url);
+        parts.push(<CitationBadge key={key++} n={resolved.n} src={resolved.src} onCitationClick={onCitationClick} />);
+      } else {
+        let hostname = url;
+        try { hostname = new URL(url).hostname; } catch {}
+        parts.push(
+          <a key={key++} href={url} target="_blank" rel="noopener noreferrer"
+            style={{ fontSize: 11, color: COLORS.purple, textDecoration: 'none' }}>
+            [{hostname}]
+          </a>
+        );
+      }
+    } else if (g.citeNum !== undefined) {
+      const n = parseInt(g.citeNum, 10);
+      if (citations) {
+        const resolved = citations.byNumber(n);
+        parts.push(<CitationBadge key={key++} n={resolved.n} src={resolved.src} onCitationClick={onCitationClick} />);
+      } else {
+        parts.push(<sup key={key++} style={{ color: COLORS.faint }}>[{n}]</sup>);
       }
     }
+
+    lastIndex = match.index + match[0].length;
+  }
+
+  if (lastIndex < text.length) {
+    parts.push(<span key={key++}>{text.slice(lastIndex)}</span>);
   }
 
   return <>{parts}</>;
@@ -894,41 +1102,7 @@ function CitedProse({ text, sources, style, onCitationClick }: {
     const n = parseInt(match[1], 10);
     // Look up by citation_number first (new pipeline), fall back to array index (legacy)
     const src = sources?.find((s: any) => s.citation_number === n) ?? sources?.[n - 1];
-    const url = src ? (typeof src === 'string' ? src : (src?.url || src?.source || '')) : '';
-
-    if (url && url.startsWith('http') && onCitationClick && src) {
-      parts.push(
-        <sup key={key++}>
-          <span
-            role="button"
-            tabIndex={0}
-            onClick={(e) => { e.stopPropagation(); onCitationClick(n - 1, src, e); }}
-            style={{
-              display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-              width: 18, height: 18, borderRadius: 4,
-              background: '#EEEDFE', color: '#534AB7',
-              fontSize: 11, fontWeight: 500, cursor: 'pointer',
-              border: '0.5px solid #AFA9EC',
-              verticalAlign: 'middle', margin: '0 1px',
-              fontFamily: 'DM Sans, sans-serif', lineHeight: 1,
-            }}
-          >
-            {n}
-          </span>
-        </sup>
-      );
-    } else if (url && url.startsWith('http')) {
-      parts.push(
-        <sup key={key++}>
-          <a href={url} target="_blank" rel="noopener noreferrer"
-            style={{ color: COLORS.purple, textDecoration: 'none', cursor: 'pointer' }}>
-            [{n}]
-          </a>
-        </sup>
-      );
-    } else {
-      parts.push(<sup key={key++} style={{ color: COLORS.faint }}>[{n}]</sup>);
-    }
+    parts.push(<CitationBadge key={key++} n={n} src={src} onCitationClick={onCitationClick} />);
     lastIndex = match.index + match[0].length;
   }
 
@@ -968,8 +1142,8 @@ function extractSnippet(distilledIntel: string | null | undefined, sourceUrl: st
       // Find the [SOURCE: ...] tag that contains this URL
       const tagStart = distilledIntel.lastIndexOf('[SOURCE:', shortIdx);
       if (tagStart === -1) return null;
-      const tagEnd = distilledIntel.indexOf(']', shortIdx);
-      if (tagEnd === -1) return null;
+      const tagEnd = distilledIntel.indexOf(']', tagStart);
+      if (tagEnd === -1 || tagEnd < shortIdx) return null;
       return extractAroundTag(distilledIntel, tagStart, tagEnd + 1);
     } catch {
       return null;
@@ -1090,7 +1264,11 @@ function CitationTooltip({ tooltip }: {
 /*  Intel markdown renderer (for Research Deep Dive)                   */
 /* ------------------------------------------------------------------ */
 
-function IntelMarkdown({ text }: { text: string }) {
+function IntelMarkdown({ text, citations, onCitationClick }: {
+  text: string;
+  citations?: DeepDiveCitationResolver;
+  onCitationClick?: (index: number, source: any, event: React.MouseEvent) => void;
+}) {
   const lines = text.split('\n');
   const elements: React.ReactNode[] = [];
   let i = 0;
@@ -1158,23 +1336,34 @@ function IntelMarkdown({ text }: { text: string }) {
       const url = sourceMatch[1];
       const rest = sourceMatch[2].trim();
       if (i + 1 < lines.length && /^>\s*\*"/.test(lines[i + 1])) { i++; continue; }
-      let hostname = url;
-      try { hostname = new URL(url).hostname; } catch {}
-      elements.push(
-        <div key={i} style={{ marginBottom: 4 }}>
-          <a href={url} target="_blank" rel="noopener noreferrer"
-            style={{ fontSize: 11, color: COLORS.purple, textDecoration: 'none', marginRight: 6 }}>
-            [{hostname}]
-          </a>
-          {rest && <IntelInline text={rest} />}
-        </div>
-      );
+      if (citations) {
+        const resolved = citations.byUrl(url);
+        elements.push(
+          <div key={i} style={{ marginBottom: 4, fontSize: 16, color: COLORS.secondary }}>
+            {rest && <IntelInline text={rest} citations={citations} onCitationClick={onCitationClick} />}
+            {rest ? ' ' : null}
+            <CitationBadge n={resolved.n} src={resolved.src} onCitationClick={onCitationClick} />
+          </div>
+        );
+      } else {
+        let hostname = url;
+        try { hostname = new URL(url).hostname; } catch {}
+        elements.push(
+          <div key={i} style={{ marginBottom: 4 }}>
+            <a href={url} target="_blank" rel="noopener noreferrer"
+              style={{ fontSize: 11, color: COLORS.purple, textDecoration: 'none', marginRight: 6 }}>
+              [{hostname}]
+            </a>
+            {rest && <IntelInline text={rest} />}
+          </div>
+        );
+      }
       i++;
       continue;
     }
 
     if (line.includes('[SOURCE:') && !line.startsWith('[SOURCE:')) {
-      elements.push(<div key={i} style={{ marginBottom: 4 }}><IntelInline text={line} /></div>);
+      elements.push(<div key={i} style={{ marginBottom: 4 }}><IntelInline text={line} citations={citations} onCitationClick={onCitationClick} /></div>);
       i++;
       continue;
     }
@@ -1190,14 +1379,14 @@ function IntelMarkdown({ text }: { text: string }) {
       elements.push(
         <ul key={`ul-${i}`} style={{ paddingLeft: 20, margin: '4px 0' }}>
           {bullets.map((b, j) => (
-            <li key={j} style={{ marginBottom: 2, fontSize: 16, color: COLORS.secondary }}><IntelInline text={b} /></li>
+            <li key={j} style={{ marginBottom: 2, fontSize: 16, color: COLORS.secondary }}><IntelInline text={b} citations={citations} onCitationClick={onCitationClick} /></li>
           ))}
         </ul>
       );
       continue;
     }
 
-    elements.push(<div key={i} style={{ marginBottom: 4, fontSize: 16, color: COLORS.secondary }}><IntelInline text={line} /></div>);
+    elements.push(<div key={i} style={{ marginBottom: 4, fontSize: 16, color: COLORS.secondary }}><IntelInline text={line} citations={citations} onCitationClick={onCitationClick} /></div>);
     i++;
   }
 
@@ -2023,7 +2212,13 @@ function WhyFigmaSection({ pov, sources, feedbackNode, onCitationClick, market }
 /*  Section: Research Deep Dive                                        */
 /* ------------------------------------------------------------------ */
 
-function DeepDiveSubsection({ heading, body, defaultOpen = false }: { heading: string; body: string; defaultOpen?: boolean }) {
+function DeepDiveSubsection({ heading, body, citations, onCitationClick, defaultOpen = false }: {
+  heading: string;
+  body: string;
+  citations?: DeepDiveCitationResolver;
+  onCitationClick?: (index: number, source: any, event: React.MouseEvent) => void;
+  defaultOpen?: boolean;
+}) {
   const [open, setOpen] = useState(defaultOpen);
   return (
     <div style={{ marginBottom: 4 }}>
@@ -2046,7 +2241,7 @@ function DeepDiveSubsection({ heading, body, defaultOpen = false }: { heading: s
       </div>
       {open && (
         <div style={{ padding: '12px 0 8px 32px', fontSize: 16, lineHeight: 1.7, color: COLORS.secondary }}>
-          <IntelMarkdown text={body} />
+          <IntelMarkdown text={body} citations={citations} onCitationClick={onCitationClick} />
         </div>
       )}
     </div>
@@ -2334,11 +2529,22 @@ function WhitespaceSection({ pov, feedbackNode, market }: { pov: any; feedbackNo
   );
 }
 
-function ResearchDeepDiveSection({ pov, feedbackNode, market }: { pov: any; feedbackNode?: React.ReactNode; market?: string | null }) {
+function ResearchDeepDiveSection({ pov, sources, onCitationClick, feedbackNode, market }: {
+  pov: any;
+  sources?: any[];
+  onCitationClick?: (index: number, source: any, event: React.MouseEvent) => void;
+  feedbackNode?: React.ReactNode;
+  market?: string | null;
+}) {
   const [expanded, setExpanded] = useState(false);
   const intel = pov?.distilled_intel || pov?.research_deep_dive;
   console.log('[BriefView] distilled_intel length:', intel ? intel.length : 0);
   const L = getLabels(market);
+  const cleanIntel = intel ? intel.split('---SOURCE_DECISIONS_START---')[0].trim() : '';
+  const citations = useMemo(
+    () => (cleanIntel ? buildDeepDiveCitations(cleanIntel, sources, pov?.intel_sources) : undefined),
+    [cleanIntel, sources, pov?.intel_sources],
+  );
 
   if (!intel) {
     return (
@@ -2351,7 +2557,6 @@ function ResearchDeepDiveSection({ pov, feedbackNode, market }: { pov: any; feed
   }
 
   // Try to split into sections
-  const cleanIntel = intel.split('---SOURCE_DECISIONS_START---')[0].trim();
   const rawSections = cleanIntel.split(/^## /m).filter(Boolean);
   const sections = rawSections.filter((s: string) => /^\d+\./.test(s.trim()));
 
@@ -2362,7 +2567,7 @@ function ResearchDeepDiveSection({ pov, feedbackNode, market }: { pov: any; feed
           const lines = section.split('\n');
           const heading = lines[0].trim();
           const body = lines.slice(1).join('\n').trim();
-          return <DeepDiveSubsection key={i} heading={heading} body={body} defaultOpen={i === 0} />;
+          return <DeepDiveSubsection key={i} heading={heading} body={body} citations={citations} onCitationClick={onCitationClick} defaultOpen={i === 0} />;
         })}
       </Section>
     );
@@ -2373,7 +2578,7 @@ function ResearchDeepDiveSection({ pov, feedbackNode, market }: { pov: any; feed
     <Section title={L.section_research_deep_dive} accent={SECTION_ACCENTS.researchDeepDive} feedbackNode={feedbackNode} market={market}>
       <Trunc lines={10} expanded={expanded} onToggle={() => setExpanded(e => !e)}>
         <div style={{ fontSize: 16, lineHeight: 1.7, color: COLORS.secondary, fontFamily: FONTS.sans }}>
-          <IntelMarkdown text={cleanIntel} />
+          <IntelMarkdown text={cleanIntel} citations={citations} onCitationClick={onCitationClick} />
         </div>
       </Trunc>
     </Section>
@@ -3292,7 +3497,7 @@ export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole,
       <TechPartnersSection pov={pov} market={market} />
 
       {/* 13. Research Deep Dive */}
-      <ResearchDeepDiveSection pov={pov} market={market} />
+      <ResearchDeepDiveSection pov={pov} sources={allSources} onCitationClick={onCitationClick} market={market} />
 
       {/* Proof Points — removed from spec (2026-04-01 reframe) */}
 

@@ -145,3 +145,144 @@ test.each([
   await waitFor(() => expect(!!screen.queryByRole('button', { name: 'Feedback' })).toBe(available));
   expect(screen.queryByText(/Could not load feedback/)).toBeNull();
 });
+
+test('renders Research Deep Dive markdown links, SOURCE tags, and [n] citations as numbered badges with tooltips', async () => {
+  const pov_json = {
+    company: 'Monzo',
+    about: { who_they_are: 'Monzo is a UK digital bank [1].' },
+    sources_used: [
+      {
+        citation_number: 1,
+        source: 'Monzo FY2026 Annual Report',
+        url: 'https://monzo.com/annual-report-2026/',
+        published_date: '2026-06-02',
+      },
+      {
+        citation_number: 2,
+        source: 'TechCrunch: Monzo raises £500M',
+        url: 'https://techcrunch.com/2026/05/14/monzo-expansion/',
+        published_date: '2026-05-14',
+      },
+    ],
+    intel_sources: [
+      {
+        url: 'https://www.finextra.com/newsarticle/45102/monzo-ai-insights',
+        title: 'Finextra: Monzo AI assistant',
+        published_date: '2026-07-08',
+      },
+    ],
+    distilled_intel: [
+      '## 1. COMPANY SNAPSHOT',
+      '- **Revenue:** Grew 48% to £1.2B ([Monzo FY2026](https://www.monzo.com/annual-report-2026?utm_source=openai)).',
+      '- **Funding:** Raised £500M ([Monzo FY2026](https://monzo.com/annual-report-2026/#financials), [TechCrunch](https://techcrunch.com/2026/05/14/monzo-expansion/)).',
+      '- **Risks:** Noted regulatory focus ([Monzo FY2026 Risks](https://monzo.com/annual-report-2026/#risks)).',
+      '- **AI:** Launched assistant ([Finextra](https://www.finextra.com/newsarticle/45102/monzo-ai-insights)).',
+      '- **Background:** Regulated UK bank [Wikipedia](https://en.wikipedia.org/wiki/Monzo_(bank)).',
+      '- **Legacy:** Inline source tag [SOURCE: https://techcrunch.com/2026/05/14/monzo-expansion/] and marker [1].',
+    ].join('\n'),
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ brief: { ...data, pov_json } }) })));
+  const view = render(<BriefDocument id="job-monzo" />);
+  fireEvent.click(await screen.findByRole('button', { name: /Research Deep Dive/ }));
+
+  // No raw markdown links or URLs remain visible in the rendered Deep Dive prose
+  expect(view.container.textContent).not.toContain('](https://');
+  expect(view.container.textContent).not.toContain('utm_source=openai');
+  expect(view.container.textContent).not.toContain('[SOURCE:');
+
+  // Numbered badges match sources_used (1, 2) and assign deterministic sequential numbers (3, 4) to extra URLs
+  const badges = [...view.container.querySelectorAll('sup [role="button"]')];
+  expect(badges.map(b => b.textContent)).toEqual(['1', '1', '2', '1', '3', '4', '2', '1']);
+
+  // Clicking badge 1 (no fragment) opens the CitationTooltip for Monzo FY2026 Annual Report
+  fireEvent.click(badges[0]);
+  expect(screen.getByText('Monzo FY2026 Annual Report')).toBeTruthy();
+  expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://monzo.com/annual-report-2026/');
+
+  // Distinct #fragments on the same cited page keep the same citation number but open their own section
+  fireEvent.click(badges[1]);
+  expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://monzo.com/annual-report-2026/#financials');
+  fireEvent.click(badges[3]);
+  expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://monzo.com/annual-report-2026/#risks');
+
+  // Clicking badge 3 opens the CitationTooltip populated from intel_sources metadata
+  fireEvent.click(badges[4]);
+  expect(screen.getByText('Finextra: Monzo AI assistant')).toBeTruthy();
+  expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://www.finextra.com/newsarticle/45102/monzo-ai-insights');
+
+  // Clicking badge 4 (balanced-paren Wikipedia URL) preserves the full URL
+  fireEvent.click(badges[5]);
+  expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://en.wikipedia.org/wiki/Monzo_(bank)');
+});
+
+test('extractSnippet does not leak unrelated text when a markdown link follows an earlier SOURCE tag', async () => {
+  const pov_json = {
+    company: 'Monzo',
+    sources_used: [
+      { citation_number: 1, source: 'Other Source', url: 'https://other.example.com/news' },
+    ],
+    distilled_intel: [
+      '## 1. SNAPSHOT',
+      '[SOURCE: https://other.example.com/news] Unrelated sentence from other source.',
+      '- **AI:** Launched assistant ([Finextra](https://www.finextra.com/newsarticle/45102/monzo-ai-insights)).',
+      '- **Later:** Completely unrelated paragraph [1] about something else entirely.',
+    ].join('\n'),
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ brief: { ...data, pov_json } }) })));
+  const view = render(<BriefDocument id="job-snippet" />);
+  fireEvent.click(await screen.findByRole('button', { name: /Research Deep Dive/ }));
+
+  const badges = [...view.container.querySelectorAll('sup [role="button"]')];
+  // badges: [1 (SOURCE), 2 (Finextra), 1 ([1])]
+  fireEvent.click(badges[1]);
+  const link = screen.getByRole('link', { name: /View source/ });
+  expect(link.getAttribute('href')).toBe('https://www.finextra.com/newsarticle/45102/monzo-ai-insights');
+  // The tooltip container should not include the unrelated later paragraph
+  expect(link.closest('div')?.textContent).not.toContain('about something else entirely');
+});
+
+test('unresolved [n] markers in Deep Dive do not bind to generated URL citation numbers', async () => {
+  const pov_json = {
+    company: 'Monzo',
+    sources_used: [
+      { citation_number: 1, source: 'Monzo Report', url: 'https://monzo.com/report' },
+    ],
+    distilled_intel: [
+      '## 1. SNAPSHOT',
+      '- **AI:** Launched assistant ([Finextra](https://www.finextra.com/newsarticle/45102/monzo-ai-insights)).',
+      '- **Claim:** Unresolved numeric marker [2] should stay unlinked.',
+    ].join('\n'),
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ brief: { ...data, pov_json } }) })));
+  const view = render(<BriefDocument id="job-unresolved-num" />);
+  fireEvent.click(await screen.findByRole('button', { name: /Research Deep Dive/ }));
+
+  // Only the Finextra markdown link becomes a clickable badge; the raw [2] stays a plain <sup>[2]</sup>
+  const clickableBadges = [...view.container.querySelectorAll('sup [role="button"]')];
+  expect(clickableBadges.map(b => b.textContent)).toEqual(['2']);
+  expect(view.container.textContent).toContain('[2]');
+});
+
+test('grouped Deep Dive citations preserve distinct fragment destinations on the same page', async () => {
+  const pov_json = {
+    company: 'Monzo',
+    sources_used: [
+      { citation_number: 1, source: 'Monzo FY2026 Annual Report', url: 'https://monzo.com/annual-report-2026/' },
+    ],
+    distilled_intel: [
+      '## 1. SNAPSHOT',
+      '- **Summary:** Strong growth ([Financials](https://monzo.com/annual-report-2026/#financials), [Risks](https://monzo.com/annual-report-2026/#risks), [Financials dup](https://www.monzo.com/annual-report-2026?utm_source=openai#financials)).',
+    ].join('\n'),
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ brief: { ...data, pov_json } }) })));
+  const view = render(<BriefDocument id="job-grouped-fragments" />);
+  fireEvent.click(await screen.findByRole('button', { name: /Research Deep Dive/ }));
+
+  const badges = [...view.container.querySelectorAll('sup [role="button"]')];
+  expect(badges.map(b => b.textContent)).toEqual(['1', '1']);
+
+  fireEvent.click(badges[0]);
+  expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://monzo.com/annual-report-2026/#financials');
+  fireEvent.click(badges[1]);
+  expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://monzo.com/annual-report-2026/#risks');
+});
