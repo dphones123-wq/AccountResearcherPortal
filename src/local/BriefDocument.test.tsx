@@ -286,3 +286,58 @@ test('grouped Deep Dive citations preserve distinct fragment destinations on the
   fireEvent.click(badges[1]);
   expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://monzo.com/annual-report-2026/#risks');
 });
+
+test('renders Research Deep Dive markdown tables with inline citations, fragments, escaped pipes, and keeps plain pipes as prose', async () => {
+  const pov_json = {
+    company: 'Northstar',
+    sources_used: [
+      {
+        citation_number: 1,
+        source: 'Northstar Product Guide',
+        url: 'https://northstar.example/products/',
+      },
+    ],
+    distilled_intel: [
+      '## 1. DIGITAL PRODUCT PORTFOLIO',
+      '### Core Surfaces',
+      '| Product | Platform | Notes |',
+      '| :--- | :---: | ---: |',
+      '| **Northstar Mobile** | iOS \\| Android | Consumer app ([Mobile](https://northstar.example/products/#mobile)) |',
+      '| Northstar Studio | Web | Creator portal [SOURCE: https://northstar.example/studio] [1] |',
+      '',
+      'Platforms supported: Web | Mobile | Desktop (plain prose, not a table).',
+    ].join('\n'),
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ brief: { ...data, pov_json } }) })));
+  const view = render(<BriefDocument id="job-deep-dive-table" />);
+  fireEvent.click(await screen.findByRole('button', { name: /Research Deep Dive/ }));
+
+  // Table renders as HTML <table> with headers and body rows, not raw pipes/dashes
+  const table = view.container.querySelector('table');
+  expect(table).not.toBeNull();
+  expect(view.container.textContent).not.toContain('| :--- |');
+  expect(view.container.textContent).not.toContain('| Product |');
+  expect(view.container.textContent).not.toContain('[SOURCE:');
+
+  const headers = [...table!.querySelectorAll<HTMLTableCellElement>('thead th')];
+  expect(headers.map(h => h.textContent)).toEqual(['Product', 'Platform', 'Notes']);
+  expect(headers[1].style.textAlign).toBe('center');
+  expect(headers[2].style.textAlign).toBe('right');
+
+  const rows = [...table!.querySelectorAll('tbody tr')];
+  expect(rows).toHaveLength(2);
+  const firstRowCells = [...rows[0].querySelectorAll('td')];
+  expect(firstRowCells[0].querySelector('strong')?.textContent).toBe('Northstar Mobile');
+  expect(firstRowCells[1].textContent).toBe('iOS | Android');
+
+  // Inline citations inside table cells still resolve to clickable numbered badges with preserved fragments
+  const badges = [...table!.querySelectorAll('sup [role="button"]')];
+  expect(badges.map(b => b.textContent)).toEqual(['1', '2', '1']);
+  fireEvent.click(badges[0]);
+  expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://northstar.example/products/#mobile');
+  fireEvent.click(badges[1]);
+  expect(screen.getByRole('link', { name: /View source/ }).getAttribute('href')).toBe('https://northstar.example/studio');
+
+  // Plain prose with pipes outside a table is preserved as prose
+  expect(view.container.textContent).toContain('Platforms supported: Web | Mobile | Desktop (plain prose, not a table).');
+});
