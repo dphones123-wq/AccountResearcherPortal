@@ -17,7 +17,7 @@ test('submits a local snapshot account only after its ranked domain is confirmed
       ? { candidates: [candidate], count: 1, no_match: false, interpreted_as: { kind: 'name', apex: null } }
       : path === '/api/domain-check' ? { verdict: 'passes', description: 'Design software company' }
       : path === '/api/jobs' ? { id: 'demo-job', company: candidate.name }
-        : { ready: true, domain_check: true, whitespace_snapshot: { state: 'ok', row_count: 1, exported_at: '2026-12-03T00:00:00Z' } },
+        : { ready: true, domain_check: true, domain_check_signed_in: true, whitespace_snapshot: { state: 'ok', row_count: 1, exported_at: '2026-12-03T00:00:00Z' } },
   }));
   vi.stubGlobal('fetch', fetcher);
   render(<MemoryRouter initialEntries={['/submit']}><LocalApp /></MemoryRouter>);
@@ -39,6 +39,30 @@ test('submits a local snapshot account only after its ranked domain is confirmed
     account_id: candidate.account_id, domain_confirmed: true,
   });
   expect(await screen.findByText(`Research request submitted for ${candidate.name}.`)).toBeTruthy();
+});
+
+test('offers one sign-in hint and starts domain advisories only after portal sign-in', async () => {
+  const fetcher = vi.fn(async (path: string) => ({
+    ok: true, json: async () => path.startsWith('/api/account-search')
+      ? { candidates: [candidate], count: 1, no_match: false, interpreted_as: { kind: 'name', apex: null } }
+      : path === '/api/domain-check' ? { verdict: 'passes', description: 'Design software company' }
+        : { ready: true, domain_check: true, domain_check_signed_in: false, whitespace_snapshot: { state: 'ok', row_count: 1, exported_at: '2026-12-03T00:00:00Z' } },
+  }));
+  vi.stubGlobal('fetch', fetcher);
+  render(<MemoryRouter initialEntries={['/submit']}><LocalApp /></MemoryRouter>);
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Company' }), { target: { value: 'Northstar' } });
+  fireEvent.mouseDown(await screen.findByRole('option', { name: /Northstar Design Systems/ }));
+  const hint = 'Sign in to check domains. You can still start a brief.';
+  const checks = () => fetcher.mock.calls.filter(([path]) => path === '/api/domain-check');
+  expect(screen.getAllByText(hint)).toHaveLength(1);
+  expect(checks()).toHaveLength(0);
+  expect((screen.getByRole('button', { name: 'Confirm northstar.no' }) as HTMLButtonElement).disabled).toBe(false);
+  fireEvent(window, new CustomEvent('account-researcher-auth', { detail: { signedIn: true } }));
+  await waitFor(() => expect(checks()).toHaveLength(2));
+  expect(screen.queryByText(hint)).toBeNull();
+  fireEvent(window, new CustomEvent('account-researcher-auth', { detail: { signedIn: false } }));
+  expect(screen.getAllByText(hint)).toHaveLength(1);
+  expect(checks()).toHaveLength(2);
 });
 
 test.each([
