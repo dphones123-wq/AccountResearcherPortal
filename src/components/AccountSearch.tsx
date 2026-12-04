@@ -325,6 +325,7 @@ interface Props {
    * Preview, so it can go off without a deploy if it starts producing noise.
    */
   domainCheck?: boolean;
+  domainCheckSignInRequired?: boolean;
   label?: string;
   placeholder?: string;
   autoFocus?: boolean;
@@ -820,6 +821,7 @@ export default function AccountSearch({
   onChange,
   allowNewProspect = false,
   domainCheck = true,
+  domainCheckSignInRequired = false,
   label = 'Company',
   placeholder = 'Start typing a company name or website',
   autoFocus = false,
@@ -1484,7 +1486,7 @@ export default function AccountSearch({
                 {options.map((option, i) => {
                   const chosen = option.domain === value.domain;
                   const isSuggested = i === 0;
-                  const check = checks[`${value.account_id}|${option.domain}`];
+                  const check = domainCheck ? checks[`${value.account_id}|${option.domain}`] : undefined;
                   return (
                     <label
                       key={option.domain}
@@ -1630,6 +1632,11 @@ export default function AccountSearch({
                     The cap disclosure stays, and only when it applies: the list
                     is complete but the ANNOTATIONS on it are not, and a silent
                     truncation reads as "all of these were checked". */}
+                {domainCheckSignInRequired && (
+                  <span style={{ fontSize: T.tiny, color: 'var(--text-tertiary)' }}>
+                    Sign in to check domains. You can still start a brief.
+                  </span>
+                )}
                 {domainCheck && options.length > MAX_DOMAIN_CHECKS && (
                   <span style={{ fontSize: T.tiny, color: 'var(--text-tertiary)' }}>
                     top {MAX_DOMAIN_CHECKS} of {options.length} checked

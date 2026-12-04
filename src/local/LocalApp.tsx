@@ -364,8 +364,8 @@ function SetupPage({ onSaved }: { onSaved: (s: SetupStatus) => void }) {
   );
 }
 
-function SubmitPage({ ready, domainCheck, snapshot }: {
-  ready: boolean; domainCheck: boolean; snapshot?: SetupStatus['whitespace_snapshot'];
+function SubmitPage({ ready, domainCheck, domainCheckSignedIn, snapshot }: {
+  ready: boolean; domainCheck: boolean; domainCheckSignedIn: boolean; snapshot?: SetupStatus['whitespace_snapshot'];
 }) {
   usePageTitle('New brief');
   const navigate = useNavigate();
@@ -464,7 +464,8 @@ function SubmitPage({ ready, domainCheck, snapshot }: {
       )}
       <form onSubmit={submit}>
         <div style={{ marginBottom: 16 }}>
-          <AccountSearch value={selection} onChange={setSelection} label="Company" autoFocus allowNewProspect domainCheck={domainCheck}
+          <AccountSearch value={selection} onChange={setSelection} label="Company" autoFocus allowNewProspect
+            domainCheck={domainCheck && domainCheckSignedIn} domainCheckSignInRequired={domainCheck && !domainCheckSignedIn}
             disabled={submitting} fetcher={searchLocalAccounts} />
         </div>
         <div style={{ marginBottom: 16 }}>
@@ -623,9 +624,20 @@ function BriefPage() {
 
 export default function LocalApp() {
   const [setup, setSetup] = useState<SetupStatus | null>(null);
+  const [portalSignedIn, setPortalSignedIn] = useState<boolean>();
   const [error, setError] = useState<string | null>(null);
   const [feedbackAvailable, setFeedbackAvailable] = useState<boolean | null>(null);
   useEffect(() => { getSetup().then(setSetup).catch(e => setError(e.message)); }, []);
+  useEffect(() => {
+    const changed = (detail?: { signedIn?: boolean }) => {
+      if (typeof detail?.signedIn === 'boolean') setPortalSignedIn(detail.signedIn);
+    };
+    const localChange = (event: Event) => changed((event as CustomEvent).detail);
+    window.addEventListener('account-researcher-auth', localChange);
+    const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('account-researcher-auth') : null;
+    if (channel) channel.onmessage = event => changed(event.data);
+    return () => { window.removeEventListener('account-researcher-auth', localChange); channel?.close(); };
+  }, []);
   useEffect(() => {
     let cancelled = false;
     // A rebuilt portal can also run on older local servers without Feedback.
@@ -649,7 +661,8 @@ export default function LocalApp() {
         <Route path="/tutorial" element={<TutorialPage />} />
         <Route path="/changelog" element={<Changelog />} />
         <Route path="/feedback" element={feedbackAvailable === null ? null : feedbackAvailable ? <Feedback /> : <Navigate to="/briefs" replace />} />
-        <Route path="/submit" element={<SubmitPage ready={setup.ready} domainCheck={setup.domain_check === true} snapshot={setup.whitespace_snapshot} />} />
+        <Route path="/submit" element={<SubmitPage ready={setup.ready} domainCheck={setup.domain_check === true}
+          domainCheckSignedIn={portalSignedIn ?? setup.domain_check_signed_in === true} snapshot={setup.whitespace_snapshot} />} />
         <Route path="/briefs" element={<BriefsPage />} />
         <Route path="/briefs/:id" element={<BriefPage />} />
         <Route path="*" element={<Navigate to={setup.ready ? '/submit' : '/setup'} replace />} />
