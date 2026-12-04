@@ -2712,6 +2712,26 @@ function ResearchDeepDiveSection({ pov, sources, onCitationClick, feedbackNode, 
 /*  Section: Value Pyramid                                             */
 /* ------------------------------------------------------------------ */
 
+export function formatPyramidSource(source: unknown):
+  | { kind: 'citation'; number: string }
+  | { kind: 'text'; label: string; full: string }
+  | null {
+  if (source == null) return null;
+  const raw = String(source).trim();
+  if (!raw) return null;
+
+  // Match an explicit bracketed citation ("[4]") or a bare short citation number ("4"),
+  // without mistaking years ("FY2026") or report numbers ("Pillar 3") for citations.
+  const bracketMatch = raw.match(/\[(\d{1,3})\]/);
+  if (bracketMatch) return { kind: 'citation', number: bracketMatch[1] };
+  const bareNumMatch = raw.match(/^(\d{1,3})$/);
+  if (bareNumMatch) return { kind: 'citation', number: bareNumMatch[1] };
+
+  const cleaned = raw.replace(/\s+[—–-]\s+https?:\/\/\S+$/i, '').trim() || raw;
+  const label = cleaned.length > 40 ? cleaned.slice(0, 40) + '…' : cleaned;
+  return { kind: 'text', label, full: raw };
+}
+
 function PyramidItem({ item, field, color }: { item: any; field: string; color: string }) {
   const [popoverOpen, setPopoverOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -2730,22 +2750,21 @@ function PyramidItem({ item, field, color }: { item: any; field: string; color: 
     return () => document.removeEventListener('mousedown', handler);
   }, [popoverOpen]);
 
-  const sourceNode = source && (() => {
-    const match = String(source).match(/\[?(\d+)\]?/);
-    const num = match ? match[1] : null;
-    return num ? (
+  const parsedSource = formatPyramidSource(source);
+  const sourceNode = parsedSource && (
+    parsedSource.kind === 'citation' ? (
       <span style={{ fontSize: 11, color: COLORS.faint, fontFamily: FONTS.sans }}>
-        · [{num}]
+        · [{parsedSource.number}]
       </span>
     ) : (
       <span style={{
         fontSize: 11, color: COLORS.faint, fontFamily: FONTS.sans,
         maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-      }} title={source}>
-        · {source.length > 40 ? source.slice(0, 40) + '…' : source}
+      }} title={parsedSource.full}>
+        · {parsedSource.label}
       </span>
-    );
-  })();
+    )
+  );
 
   return (
     <div style={{ marginBottom: 8, position: 'relative' }}>
