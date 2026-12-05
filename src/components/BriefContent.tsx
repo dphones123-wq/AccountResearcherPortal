@@ -2132,17 +2132,26 @@ function ProductItem({ product, sources, onCitationClick }: { product: any; sour
   );
 }
 
-function WhyFigmaSection({ pov, sources, feedbackNode, onCitationClick, market }: { pov: any; sources: any[]; feedbackNode?: React.ReactNode; onCitationClick?: (i: number, src: any, e: React.MouseEvent) => void; market?: string | null }) {
+function WhyFigmaGroupHeading({ children }: { children: React.ReactNode }) {
+  return <h3 style={{ color: 'var(--text-secondary)', fontFamily: FONTS.sans, fontSize: 14, fontWeight: 600, margin: 0 }}>
+    {children}
+  </h3>;
+}
+
+function WhyFigmaSection({ pov, sources, feedbackNode, onCitationClick, market, showDiscoveryProducts }: { pov: any; sources: any[]; feedbackNode?: React.ReactNode; onCitationClick?: (i: number, src: any, e: React.MouseEvent) => void; market?: string | null; showDiscoveryProducts?: boolean }) {
   const wf = pov?.why_figma;
   if (!wf) return null;
   const products = wf.primary_products || [];
+  const grouped = showDiscoveryProducts && Array.isArray(wf.unlinked_products);
+  const unlinked = grouped ? wf.unlinked_products : [];
+  const productCount = products.length + unlinked.length;
   const di = wf.design_infrastructure;
   const painSignals = wf.pain_signals || wf.what_they_say || [];
   const [showAllProducts, setShowAllProducts] = useState(products.length <= 6);
   const L = getLabels(market);
 
   return (
-    <Section title={L.section_why_figma} accent={SECTION_ACCENTS.whyFigma} count={products.length > 0 ? `${products.length} ${L.count_products}` : undefined} feedbackNode={feedbackNode} market={market}>
+    <Section title={L.section_why_figma} accent={SECTION_ACCENTS.whyFigma} count={productCount > 0 ? `${productCount} ${L.count_products}` : undefined} feedbackNode={feedbackNode} market={market}>
       {/* What They're Saying — exec quotes before strongest angle */}
       {painSignals.length > 0 && (
         <div style={{ marginBottom: 16 }}>
@@ -2211,6 +2220,7 @@ function WhyFigmaSection({ pov, sources, feedbackNode, onCitationClick, market }
       {/* Products — always expanded, no accordion */}
       {products.length > 0 && (
         <div style={{ marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {grouped && <WhyFigmaGroupHeading>Linked to a cited workflow pain</WhyFigmaGroupHeading>}
           {(showAllProducts ? products : products.slice(0, 6)).map((p: any, i: number) => (
             <ProductItem key={i} product={p} sources={sources} onCitationClick={onCitationClick} />
           ))}
@@ -2226,6 +2236,15 @@ function WhyFigmaSection({ pov, sources, feedbackNode, onCitationClick, market }
               {market === 'fr' ? `Afficher les ${products.length} produits` : `Show all ${products.length} products`}
             </button>
           )}
+        </div>
+      )}
+
+      {unlinked.length > 0 && (
+        <div style={{ marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <WhyFigmaGroupHeading>Not yet linked to a specific pain we found</WhyFigmaGroupHeading>
+          {unlinked.map((p: any, i: number) => (
+            <ProductItem key={i} product={p} sources={sources} onCitationClick={onCitationClick} />
+          ))}
         </div>
       )}
 
@@ -3564,11 +3583,12 @@ function SourcesSection({ pov, market }: { pov: any; market?: string | null }) {
 /*  Run History                                                        */
 /* ------------------------------------------------------------------ */
 
-export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole, market, revenueHeadline }: {
+export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole, market, revenueHeadline, showDiscoveryProducts }: {
   pov: any; personas: any; hooksData?: any; valuePyramid?: any;
   userRole?: string;
   market?: string | null;
   revenueHeadline?: string | null;
+  showDiscoveryProducts?: boolean;
 }) {
   const allSources = pov?.sources_used || [];
   void ProofPointsSection; // Retained but removed from render tree (2026-04-01 reframe)
@@ -3615,7 +3635,7 @@ export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole,
       <WhyNowSection pov={pov} sources={allSources} onCitationClick={onCitationClick} market={market} />
 
       {/* 5. Why Figma */}
-      <WhyFigmaSection pov={pov} sources={allSources} onCitationClick={onCitationClick} market={market} />
+      <WhyFigmaSection pov={pov} sources={allSources} onCitationClick={onCitationClick} market={market} showDiscoveryProducts={showDiscoveryProducts} />
 
       {/* 5.5 Whitespace & Opportunity */}
       <WhitespaceSection pov={pov} market={market} />
