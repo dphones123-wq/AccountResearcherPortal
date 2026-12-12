@@ -12,6 +12,7 @@ export interface TutorialChapter {
   description?: string;
   content_revision: number;
   duration_seconds: number;
+  burned_in_captions?: boolean;
   video: TutorialAsset;
   captions: TutorialAsset;
   transcript: TutorialAsset;
@@ -78,6 +79,7 @@ function parseChapter(raw: unknown): TutorialChapter | null {
     description: typeof obj.description === 'string' && obj.description.trim() ? obj.description.trim() : undefined,
     content_revision: contentRevision,
     duration_seconds: duration,
+    burned_in_captions: obj.burned_in_captions === true,
     video,
     captions,
     transcript,
