@@ -1637,7 +1637,7 @@ function extractEmployeesFromProse(...texts: (string | undefined | null)[]): str
 
 /* extractDesignOrgFromProse removed — Design Org metric replaced by ARR/Whitespace in MetricsBar */
 
-export function MetricsBar({ pov, isMobile, revenueHeadline }: { pov: any; hooksData?: any; personas?: any; isMobile?: boolean; revenueHeadline?: string | null }) {
+export function MetricsBar({ pov, isMobile, revenueHeadline, revenueUsdSubtext }: { pov: any; hooksData?: any; personas?: any; isMobile?: boolean; revenueHeadline?: string | null; revenueUsdSubtext?: string | null }) {
   // Try structured fields first, then extract from prose
   const revenue = revenueHeadline !== undefined ? revenueHeadline : pov?.overview?.revenue || pov?.about?.revenue
     || extractMetricFromProse(pov?.about?.how_they_make_money, pov?.about?.what_they_do);
@@ -1661,8 +1661,8 @@ export function MetricsBar({ pov, isMobile, revenueHeadline }: { pov: any; hooks
     return `$${Math.round(v).toLocaleString()}`;
   };
 
-  const items: { label: string; value: string }[] = [];
-  if (revenue) items.push({ label: 'REVENUE', value: typeof revenue === 'string' ? revenue : `$${revenue}` });
+  const items: { label: string; value: string; subtext?: string | null }[] = [];
+  if (revenue) items.push({ label: 'REVENUE', value: typeof revenue === 'string' ? revenue : `$${revenue}`, subtext: revenueUsdSubtext });
   if (employees) items.push({ label: 'EMPLOYEES', value: typeof employees === 'number' ? employees.toLocaleString() : employees });
   if (currentArr != null) items.push({ label: 'ARR', value: fmtDollar(currentArr) });
   if (totalWhitespace != null) items.push({ label: 'WHITESPACE', value: fmtDollar(totalWhitespace) });
@@ -1707,6 +1707,9 @@ export function MetricsBar({ pov, isMobile, revenueHeadline }: { pov: any; hooks
           }}>
             {item.value}
           </div>
+          {item.subtext && <div style={{ marginTop: 5, fontSize: 11, color: 'var(--color-text-secondary)', fontFamily: FONTS.sans }}>
+            {item.subtext}
+          </div>}
         </div>
       ))}
     </div>

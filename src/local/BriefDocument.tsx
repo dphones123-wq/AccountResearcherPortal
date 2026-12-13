@@ -26,7 +26,7 @@ export default function BriefDocument({ id }: { id: string }) {
     This older brief was saved as a PDF. You can still download it above. Generate a new brief to read updated research here.
   </p>;
   return <>
-    <MetricsBar pov={data.pov_json} isMobile={isMobile} revenueHeadline={data.revenue_headline} />
+    <MetricsBar pov={data.pov_json} isMobile={isMobile} revenueHeadline={data.revenue_headline} revenueUsdSubtext={data.revenue_usd_subtext} />
     <BriefContent pov={data.pov_json} personas={data.personas_json} hooksData={data.hooks_json}
       valuePyramid={data.value_pyramid || data.pov_json.value_pyramid} market={data.market} revenueHeadline={data.revenue_headline} />
   </>;

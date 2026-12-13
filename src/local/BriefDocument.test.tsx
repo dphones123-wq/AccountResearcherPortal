@@ -76,6 +76,21 @@ test.each([['€4.969B', '€4.969B'], [null, null], [undefined, '€4.487B']])(
   },
 );
 
+test.each([
+  ['€2.5B', '≈ US$2.8B'],
+  ['5.6B kr', undefined],
+  ['USD 3.4B', undefined],
+])('shows the optional USD equivalent only under the first revenue card for %s', async (revenue_headline, revenue_usd_subtext) => {
+  vi.stubGlobal('fetch', vi.fn(async () => ({
+    ok: true, json: async () => ({ brief: { ...data, revenue_headline, revenue_usd_subtext } }),
+  })));
+  render(<BriefDocument id="job-123" />);
+  const revenueCard = (await screen.findByText(revenue_headline)).parentElement!;
+  if (revenue_usd_subtext) expect(revenueCard.textContent).toContain(revenue_usd_subtext);
+  fireEvent.click(await screen.findByRole('button', { name: 'About' }));
+  expect(screen.queryAllByText(/≈ US\$/)).toHaveLength(revenue_usd_subtext ? 1 : 0);
+});
+
 test('shows the installed snapshot date and measured ARR in the desktop whitespace section', async () => {
   const pov_json = {
     ...data.pov_json,

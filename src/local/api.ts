@@ -111,6 +111,7 @@ export const briefUrl = (id: string, download = false) => `/api/jobs/${encodeURI
 export interface LocalBriefData {
   pov_json: Record<string, unknown>;
   revenue_headline?: string | null;
+  revenue_usd_subtext?: string | null;
   personas_json: Record<string, unknown> | null;
   hooks_json: Record<string, unknown> | null;
   value_pyramid: Record<string, unknown> | null;
