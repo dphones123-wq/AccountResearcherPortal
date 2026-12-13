@@ -36,9 +36,65 @@ test('submits a local snapshot account only after its ranked domain is confirmed
   const posted = fetcher.mock.calls.find(([path, init]) => path === '/api/jobs' && init?.method === 'POST');
   expect(JSON.parse(String(posted?.[1]?.body))).toEqual({
     company: candidate.name, url: 'https://northstar.no', language: 'norwegian',
-    account_id: candidate.account_id, domain_confirmed: true,
+    account_id: candidate.account_id, domain_confirmed: true, domain_source: 'whitespace',
   });
   expect(await screen.findByText(`Research request submitted for ${candidate.name}.`)).toBeTruthy();
+});
+
+test('warns and requires fresh confirmation for an off-list website while keeping the Salesforce lock', async () => {
+  const fetcher = vi.fn(async (...[path]: [string, RequestInit?]) => ({
+    ok: true, json: async () => path.startsWith('/api/account-search')
+      ? { candidates: [candidate], count: 1, no_match: false, interpreted_as: { kind: 'name', apex: null } }
+      : path === '/api/domain-check' ? { verdict: 'looks_right' }
+        : path === '/api/jobs' ? { id: 'override-job', company: candidate.name }
+          : { ready: true, domain_check: true, domain_check_signed_in: true, whitespace_snapshot: { state: 'ok' } },
+  }));
+  vi.stubGlobal('fetch', fetcher);
+  render(<MemoryRouter initialEntries={['/submit']}><LocalApp /></MemoryRouter>);
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Company' }), { target: { value: 'Northstar' } });
+  fireEvent.mouseDown(await screen.findByRole('option', { name: /Northstar Design Systems/ }));
+  const custom = screen.getByRole('radio', { name: 'Use a different website' }) as HTMLInputElement;
+  const saved = screen.getByRole('radio', { name: /^northstar\.no/ }) as HTMLInputElement;
+  expect(saved.checked).toBe(true);
+  fireEvent.click(custom);
+  expect(custom.checked).toBe(true);
+  expect(saved.checked).toBe(false);
+  const input = screen.getByRole('textbox', { name: 'Research website' }) as HTMLInputElement;
+  const checkbox = screen.getByRole('checkbox', { name: /I understand/ }) as HTMLInputElement;
+  const run = screen.getByRole('button', { name: 'Run Research' }) as HTMLButtonElement;
+  const confirm = (host: string) => screen.getByRole('button', { name: `Confirm ${host}` }) as HTMLButtonElement;
+  expect(screen.getByText(/won’t be checked automatically/).textContent).toContain(candidate.name);
+  expect(screen.getByText(/Salesforce won’t be updated/)).toBeTruthy();
+  expect(confirm('website').disabled).toBe(true);
+  fireEvent.change(input, { target: { value: 'not a hostname' } });
+  fireEvent.blur(input);
+  expect(screen.getByRole('alert').textContent).toContain('Enter a valid website hostname');
+  expect(run.disabled).toBe(true);
+  fireEvent.change(input, { target: { value: 'https://WWW.Different.example/about' } });
+  expect(confirm('different.example').disabled).toBe(true);
+  fireEvent.click(checkbox);
+  expect(confirm('different.example').disabled).toBe(false);
+  fireEvent.change(input, { target: { value: 'www.Renamed.example/' } });
+  expect(checkbox.checked).toBe(false);
+  expect(confirm('renamed.example').disabled).toBe(true);
+  fireEvent.click(checkbox);
+  fireEvent.click(confirm('renamed.example'));
+  expect(screen.getByText('Entered by hand · not checked')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Change website' }));
+  expect((screen.getByRole('textbox', { name: 'Research website' }) as HTMLInputElement).value).toBe('renamed.example');
+  expect(confirm('renamed.example').disabled).toBe(true);
+  expect(run.disabled).toBe(true);
+  fireEvent.click(screen.getByRole('checkbox', { name: /I understand/ }));
+  fireEvent.click(confirm('renamed.example'));
+  fireEvent.click(run);
+  const post = () => fetcher.mock.calls.find(([path, init]) => path === '/api/jobs' && init?.method === 'POST');
+  await waitFor(() => expect(post()).toBeTruthy());
+  expect(JSON.parse(String(post()?.[1]?.body))).toMatchObject({
+    company: candidate.name, url: 'https://renamed.example', account_id: candidate.account_id,
+    domain_confirmed: true, domain_source: 'user_entered',
+  });
+  expect(fetcher.mock.calls.filter(([path]) => path === '/api/domain-check')
+    .every(([, init]) => candidate.domains.includes(JSON.parse(String(init?.body)).domain))).toBe(true);
 });
 
 test('offers one sign-in hint and starts domain advisories only after portal sign-in', async () => {

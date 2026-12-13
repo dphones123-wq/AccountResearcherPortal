@@ -390,7 +390,8 @@ function SubmitPage({ ready, domainCheck, domainCheckSignedIn, snapshot }: {
         company: selection.name, url: `https://${confirmed}`,
         language: LANGUAGE_LABEL[language.code].toLowerCase(),
         ...(selection.kind === 'whitespace_account'
-          ? { account_id: selection.account_id, domain_confirmed: selection.domain_confirmed }
+          ? { account_id: selection.account_id, domain_confirmed: selection.domain_confirmed,
+              domain_source: selection.domain_source }
           : {}),
         ...(allowFallback ? { allow_fallback: true } : {}),
       });
@@ -464,7 +465,7 @@ function SubmitPage({ ready, domainCheck, domainCheckSignedIn, snapshot }: {
       )}
       <form onSubmit={submit}>
         <div style={{ marginBottom: 16 }}>
-          <AccountSearch value={selection} onChange={setSelection} label="Company" autoFocus allowNewProspect
+          <AccountSearch value={selection} onChange={setSelection} label="Company" autoFocus allowNewProspect allowWebsiteOverride
             domainCheck={domainCheck && domainCheckSignedIn} domainCheckSignInRequired={domainCheck && !domainCheckSignedIn}
             disabled={submitting} fetcher={searchLocalAccounts} />
         </div>
