@@ -102,6 +102,7 @@ export const createJob = (job: {
   language: string;
   account_id?: string;
   domain_confirmed?: boolean;
+  domain_source?: 'whitespace' | 'user_entered';
   allow_fallback?: boolean;
 }) => call<LocalJob>('/api/jobs', { method: 'POST', body: JSON.stringify(job) });
 export const searchLocalAccounts = (path: string, init?: RequestInit) => fetch(`/api${path}`, init);

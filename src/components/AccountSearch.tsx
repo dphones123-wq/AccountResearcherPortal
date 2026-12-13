@@ -171,8 +171,7 @@ export interface LockedAccountSelection {
    * where it did. Never truncated — a hidden option is the "+N more" treatment
    * this replaces.
    *
-   * Empty on the 567 active accounts that hold no domain at all. Those are the
-   * accounts `domain_source: 'user_entered'` exists for.
+   * Empty on accounts with no saved domain. Preserved when a website is typed.
    */
   domain_options: RankedDomain[];
   /**
@@ -307,6 +306,7 @@ interface Props {
    * is the domain" is one of its answers.
    */
   allowNewProspect?: boolean;
+  allowWebsiteOverride?: boolean;
   /**
    * Annotate each domain option with the advisory page check (see
    * DomainVerdict).
@@ -820,6 +820,7 @@ export default function AccountSearch({
   value,
   onChange,
   allowNewProspect = false,
+  allowWebsiteOverride = false,
   domainCheck = true,
   domainCheckSignInRequired = false,
   label = 'Company',
@@ -843,6 +844,10 @@ export default function AccountSearch({
   const [newProspectName, setNewProspectName] = useState<string | null>(null);
   const [domainDraft, setDomainDraft] = useState('');
   const [domainTouched, setDomainTouched] = useState(false);
+  const [overrideAcknowledged, setOverrideAcknowledged] = useState(false);
+  const typedDomainDraft = parseDomainInput(domainDraft);
+  const typedDomainIsSaved = value?.kind === 'whitespace_account'
+    && value.domain_options.some(option => option.domain === typedDomainDraft);
   /**
    * Advisory check results, keyed `${account_id}|${domain}`. `'checking'` while a
    * request is in flight; absent means not asked.
@@ -1035,21 +1040,28 @@ export default function AccountSearch({
       domain: domain_options[0]?.domain ?? null,
       domain_confirmed: false,
       domain_options,
-      // Off the record until and unless somebody types one, which only the
-      // no-domain accounts can do.
       domain_source: 'whitespace',
       candidate: c,
     });
     setDomainDraft('');
     setDomainTouched(false);
+    setOverrideAcknowledged(false);
     setOpen(false);
   };
 
   /** Move the radio. Still unconfirmed — picking is not confirming. */
   const chooseDomain = (domain: string) => {
     if (value?.kind !== 'whitespace_account') return;
-    if (domain === value.domain) return;
+    if (domain === value.domain && value.domain_source === 'whitespace') return;
+    setOverrideAcknowledged(false);
     onChange({ ...value, domain, domain_confirmed: false, domain_source: 'whitespace' });
+  };
+
+  const chooseWebsiteOverride = () => {
+    if (value?.kind !== 'whitespace_account') return;
+    setDomainTouched(false);
+    setOverrideAcknowledged(false);
+    onChange({ ...value, domain: null, domain_confirmed: false, domain_source: 'user_entered' });
   };
 
   const confirmDomain = () => {
@@ -1058,22 +1070,19 @@ export default function AccountSearch({
   };
 
   /**
-   * Confirm a domain typed by hand for a locked account that holds none.
+   * Confirm a domain typed by hand without losing the locked account.
    *
    * The account stays locked — `account_id`, `candidate` and every figure on the
    * card are untouched, because they are all still true. Only the domain is
    * hand-supplied, and `domain_source` says so.
-   *
-   * Confirmed in one action rather than filled-then-confirmed. There is no
-   * suggestion here to look at and disagree with, so a second click would be
-   * confirming the AE's own typing back to them — the same reasoning that gives
-   * the net-new path no separate confirm step.
    */
   const confirmTypedDomain = () => {
     if (value?.kind !== 'whitespace_account') return;
-    const domain = parseDomainInput(domainDraft);
     setDomainTouched(true);
+    const domain = typedDomainDraft;
     if (!domain) return;
+    if (value.domain_options.length > 0 &&
+      (!allowWebsiteOverride || !overrideAcknowledged || typedDomainIsSaved || value.domain_source !== 'user_entered')) return;
     onChange({ ...value, domain, domain_confirmed: true, domain_source: 'user_entered' });
     setDomainDraft('');
     setDomainTouched(false);
@@ -1082,12 +1091,10 @@ export default function AccountSearch({
   /** Reopen the question without losing the account. */
   const reopenDomain = () => {
     if (value?.kind !== 'whitespace_account') return;
-    // On a no-domain account the "question" is a text field, so reopening it with
-    // an empty box would throw away what was typed and read as a bug. The radio
-    // list needs no equivalent: the chosen option is still on `value.domain`.
-    if (value.domain_options.length === 0 && value.domain) {
+    if (value.domain_source === 'user_entered' && value.domain) {
       setDomainDraft(value.domain);
       setDomainTouched(false);
+      setOverrideAcknowledged(false);
     }
     onChange({ ...value, domain_confirmed: false });
   };
@@ -1351,6 +1358,9 @@ export default function AccountSearch({
     const options = value.domain_options;
     const suggested = options[0];
     const suggestedReason = suggested ? reasonText(suggested) : null;
+    const usingOverride = allowWebsiteOverride && options.length > 0 && value.domain_source === 'user_entered';
+    const confirmHost = usingOverride ? typedDomainDraft : value.domain;
+    const canConfirm = !!confirmHost && (!usingOverride || (overrideAcknowledged && !typedDomainIsSaved));
 
     // There was a rule here that hid the check's one line when every option
     // returned the same one. It was aimed at Entur — two domains, both Entur's,
@@ -1484,7 +1494,7 @@ export default function AccountSearch({
             <>
               <div role="radiogroup" aria-label="Research domain">
                 {options.map((option, i) => {
-                  const chosen = option.domain === value.domain;
+                  const chosen = !usingOverride && option.domain === value.domain;
                   const isSuggested = i === 0;
                   const check = domainCheck ? checks[`${value.account_id}|${option.domain}`] : undefined;
                   return (
@@ -1601,25 +1611,85 @@ export default function AccountSearch({
                     </label>
                   );
                 })}
+                {allowWebsiteOverride && (
+                  <label style={{
+                    display: 'flex', alignItems: 'center', gap: 9, padding: '8px 10px',
+                    border: `1px solid ${usingOverride ? 'var(--accent)' : 'var(--border)'}`,
+                    background: usingOverride ? 'var(--accent-subtle)' : 'transparent',
+                    borderRadius: T.radius, fontSize: T.small,
+                    cursor: disabled ? 'not-allowed' : 'pointer',
+                  }}>
+                    <input type="radio" name={`research-domain-${value.account_id}`}
+                      checked={usingOverride} disabled={disabled} onChange={chooseWebsiteOverride}
+                      style={{ accentColor: 'var(--accent)' }} />
+                    Use a different website
+                  </label>
+                )}
               </div>
+
+              {usingOverride && (
+                <div style={{
+                  background: 'var(--bg-surface)', border: '1px solid var(--status-running)',
+                  borderRadius: T.radius, padding: '11px 13px', marginTop: 8,
+                }}>
+                  <label htmlFor="override-research-website"
+                    style={{ display: 'block', fontSize: T.small, fontWeight: T.label, marginBottom: 4 }}>
+                    Research website
+                  </label>
+                  <input id="override-research-website" type="text" value={domainDraft}
+                    placeholder="example.com" disabled={disabled}
+                    aria-invalid={domainTouched && !!domainDraft.trim() && (!typedDomainDraft || typedDomainIsSaved)}
+                    aria-describedby="override-website-warning"
+                    onBlur={() => setDomainTouched(true)}
+                    onChange={e => {
+                      setDomainDraft(e.target.value);
+                      setOverrideAcknowledged(false);
+                    }}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (canConfirm) confirmTypedDomain();
+                      }
+                    }}
+                    style={{ ...inputStyle, paddingLeft: 12 }} />
+                  {domainTouched && domainDraft.trim() && (!typedDomainDraft || typedDomainIsSaved) && (
+                    <p role="alert" style={{ fontSize: T.tiny, color: 'var(--status-failed-text)', marginTop: 6 }}>
+                      {typedDomainIsSaved ? 'This website is already saved. Select it from the list above.'
+                        : 'Enter a valid website hostname, such as example.com.'}
+                    </p>
+                  )}
+                  <p id="override-website-warning"
+                    style={{ color: 'var(--badge-yellow-text)', fontSize: T.small, marginTop: 8 }}>
+                    This website is not on the saved list and won’t be checked automatically.
+                    This brief will research it using the logged whitespace for {value.name}.
+                    Salesforce won’t be updated.
+                  </p>
+                  <label style={{ display: 'flex', gap: 6, alignItems: 'baseline', marginTop: 8, fontSize: T.small }}>
+                    <input type="checkbox" checked={overrideAcknowledged} disabled={disabled}
+                      onChange={e => setOverrideAcknowledged(e.target.checked)}
+                      style={{ accentColor: 'var(--accent)' }} />
+                    I understand and want to use this website for this brief.
+                  </label>
+                </div>
+              )}
 
               <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 10, flexWrap: 'wrap' }}>
                 <button
                   type="button"
-                  onClick={confirmDomain}
-                  disabled={disabled || !value.domain}
+                  onClick={usingOverride ? confirmTypedDomain : confirmDomain}
+                  disabled={disabled || !canConfirm}
                   style={{
-                    background: value.domain ? 'var(--accent)' : 'transparent',
-                    border: `1px solid ${value.domain ? 'var(--accent)' : 'var(--border-strong)'}`,
+                    background: canConfirm ? 'var(--accent)' : 'transparent',
+                    border: `1px solid ${canConfirm ? 'var(--accent)' : 'var(--border-strong)'}`,
                     borderRadius: T.radius,
                     padding: '7px 14px',
                     fontSize: T.small,
                     fontWeight: T.label,
-                    color: value.domain ? '#fff' : 'var(--text-tertiary)',
-                    cursor: value.domain && !disabled ? 'pointer' : 'not-allowed',
+                    color: canConfirm ? '#fff' : 'var(--text-tertiary)',
+                    cursor: canConfirm && !disabled ? 'pointer' : 'not-allowed',
                   }}
                 >
-                  Confirm {value.domain}
+                  Confirm {confirmHost ?? 'website'}
                 </button>
                 {/* The button label is the whole statement of this state: it
                     names the domain and the fact that it is not yet confirmed.
@@ -1658,6 +1728,7 @@ export default function AccountSearch({
     // gone and only one of them was backed by the record.
     const typedDomain = value.kind === 'whitespace_account'
       && value.domain_source === 'user_entered';
+    const typedOverride = typedDomain && allowWebsiteOverride && value.domain_options.length > 0;
     return (
       <div ref={rootRef}>
         <label style={labelStyle}>{label}</label>
@@ -1693,7 +1764,7 @@ export default function AccountSearch({
                 border: typedDomain ? '1px solid var(--badge-yellow-text)' : '1px solid transparent',
               }}>
                 {typedDomain ? <AlertTriangle size={9} /> : <Check size={9} />}
-                {typedDomain ? 'entered by hand' : 'confirmed'}
+                {typedOverride ? 'Entered by hand · not checked' : typedDomain ? 'entered by hand' : 'confirmed'}
               </span>
               {confirmedByHand && (
                 <button
@@ -1706,7 +1777,7 @@ export default function AccountSearch({
                     cursor: disabled ? 'not-allowed' : 'pointer',
                   }}
                 >
-                  change
+                  {allowWebsiteOverride ? 'Change website' : 'change'}
                 </button>
               )}
             </div>
