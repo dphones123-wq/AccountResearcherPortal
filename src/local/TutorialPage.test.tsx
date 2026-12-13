@@ -15,6 +15,7 @@ const SAMPLE_MANIFEST = {
       title: 'Running your first brief',
       content_revision: 1,
       duration_seconds: 125,
+      burned_in_captions: true,
       video: { file: '02-running-brief.mp4', sha256: 'b'.repeat(64), bytes: 2048, mime: 'video/mp4' },
       captions: { file: '02-running-brief.vtt', sha256: 'c'.repeat(64), bytes: 256, mime: 'text/vtt' },
       transcript: { file: '02-running-brief.md', sha256: 'd'.repeat(64), bytes: 512, mime: 'text/markdown' },
@@ -149,12 +150,23 @@ test('TutorialPage renders four ordered chapters, one player with captions, and 
   expect(container.querySelectorAll('video')).toHaveLength(1);
   expect(chapterButtons[2].getAttribute('aria-pressed')).toBe('true');
 
-  // Optional VTT track is off by default (burned-in captions already present) and toggleable
+  // Optional VTT track is off by default and toggleable
   expect(container.querySelector('track')?.hasAttribute('default')).toBe(false);
   const captionsToggle = screen.getByRole('button', { name: 'Captions off' });
   expect(captionsToggle.getAttribute('aria-pressed')).toBe('false');
   fireEvent.click(captionsToggle);
   expect(screen.getByRole('button', { name: 'Captions on' }).getAttribute('aria-pressed')).toBe('true');
+
+  fireEvent.click(chapterButtons[1]);
+  expect(container.querySelector('video')?.getAttribute('src')).toBe(
+    `${import.meta.env.BASE_URL}tutorial/2026-12-02-release/02-running-brief.mp4`,
+  );
+  expect(screen.queryByRole('button', { name: /^Captions / })).toBeNull();
+  expect(container.querySelector('track')).toBeNull();
+
+  fireEvent.click(chapterButtons[2]);
+  expect(screen.getByRole('button', { name: 'Captions on' }).getAttribute('aria-pressed')).toBe('true');
+  expect(container.querySelector('track')).not.toBeNull();
 });
 
 test('TutorialPage falls back to legacy guided-review video when manifest is unavailable', async () => {

@@ -209,7 +209,9 @@ export default function TutorialPage() {
   }
 
   const videoUrl = tutorialAssetUrl(manifest.set_id, activeChapter.video.file);
-  const captionsUrl = tutorialAssetUrl(manifest.set_id, activeChapter.captions.file);
+  const captionsUrl = activeChapter.burned_in_captions
+    ? null
+    : tutorialAssetUrl(manifest.set_id, activeChapter.captions.file);
   const totalSeconds = manifest.chapters.reduce((sum, ch) => sum + ch.duration_seconds, 0);
   const otherMatchingChapters = query.trim()
     ? manifest.chapters.filter(ch => ch.id !== activeChapter.id && (chapterMatchCounts[ch.id] || 0) > 0)
@@ -331,18 +333,20 @@ export default function TutorialPage() {
               </p>
             )}
           </div>
-          <button
-            type="button"
-            aria-pressed={captionsOn}
-            onClick={() => setCaptionsOn(on => !on)}
-            style={{
-              ...ghostButton,
-              borderColor: captionsOn ? 'var(--accent)' : 'var(--border-strong)',
-              color: captionsOn ? 'var(--text-primary)' : 'var(--text-secondary)',
-            }}
-          >
-            {captionsOn ? 'Captions on' : 'Captions off'}
-          </button>
+          {captionsUrl && (
+            <button
+              type="button"
+              aria-pressed={captionsOn}
+              onClick={() => setCaptionsOn(on => !on)}
+              style={{
+                ...ghostButton,
+                borderColor: captionsOn ? 'var(--accent)' : 'var(--border-strong)',
+                color: captionsOn ? 'var(--text-primary)' : 'var(--text-secondary)',
+              }}
+            >
+              {captionsOn ? 'Captions on' : 'Captions off'}
+            </button>
+          )}
         </div>
 
         <video
@@ -360,12 +364,14 @@ export default function TutorialPage() {
             background: 'var(--bg-app)',
           }}
         >
-          <track
-            kind="captions"
-            src={captionsUrl}
-            srcLang="en"
-            label="English"
-          />
+          {captionsUrl && (
+            <track
+              kind="captions"
+              src={captionsUrl}
+              srcLang="en"
+              label="English"
+            />
+          )}
           Your browser can&apos;t play this video.
         </video>
       </section>
