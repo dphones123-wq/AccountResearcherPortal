@@ -37,10 +37,10 @@ function sourceHref(url: string) {
   }
 }
 
-export function SectionBrief({ packet, labels, sellerProducts = [], citationsSuspended = false }: {
+export function SectionBrief({ packet, labels, sellerRecommendations = [], citationsSuspended = false }: {
   packet: Section;
   labels: { about: string; organisation: string; anything: string; now: string; seller: string; pyramid: string; macro: string };
-  sellerProducts?: { product: string; relevance?: string }[];
+  sellerRecommendations?: React.ReactNode[];
   citationsSuspended?: boolean;
 }) {
   const [active, setActive] = useState<string | null>(null);
@@ -61,7 +61,6 @@ export function SectionBrief({ packet, labels, sellerProducts = [], citationsSus
   const hierarchy = new Map([...strategic_objectives, ...programmes, ...initiatives].map(row => [row.id, plain(row.name)]));
   if (corporate_strategy) hierarchy.set('S', plain(corporate_strategy));
   const citation = active && !citationsSuspended ? citations.get(active) : null;
-  const recommendations = sellerProducts.filter(row => /^(?:Figma Make|(?:Figma )?Advisory Services|FAS)$/i.test(row.product?.trim()));
   const bullets = (values: string[]) => !!values.length && <ul>{values.map((item, i) => <li key={i}>{render(item)}</li>)}</ul>;
   const hierarchyList = (title: string, rows: HierarchyRow[]) => !!rows.length && <>
     <h3>{title}</h3><ul>{rows.map(row => <li key={row.id}>
@@ -91,15 +90,13 @@ export function SectionBrief({ packet, labels, sellerProducts = [], citationsSus
           <p>{render(row.why_it_matters)}</p></li>)}</ul>
       </Fragment>)}
     </section>}
-    {!!(brief.why_figma.length || recommendations.length) && <section><h2>{labels.seller}</h2>
+    {!!(brief.why_figma.length || sellerRecommendations.length) && <section><h2>{labels.seller}</h2>
       <ul>{brief.why_figma.map((row, i) => <li key={i}>
         {hierarchy.has(row.work_id) && <strong>{hierarchy.get(row.work_id)}</strong>}
         <p>{render(row.evidence)}</p><p>{render(row.relevance)}</p>
         {row.hypothesis && <p>Hypothesis: {render(row.hypothesis)}</p>}
       </li>)}</ul>
-      {!!recommendations.length && <ul>{recommendations.map((row, i) => <li key={i}>
-        <strong>{row.product}</strong>{row.relevance && <p>{row.relevance.replace(/\s*\[\d+\]/g, '')}</p>}
-      </li>)}</ul>}
+      {sellerRecommendations}
     </section>}
     {!!value_pyramid.objective_topics.length && <section><h2>{labels.pyramid}</h2>
       <ul>{value_pyramid.objective_topics.map(row => <li key={row.objective_id}>

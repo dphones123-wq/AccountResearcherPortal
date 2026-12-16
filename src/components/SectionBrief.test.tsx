@@ -43,6 +43,14 @@ test('clears an open citation when the mobile actions sheet opens', () => {
   expect(screen.queryByRole('complementary', { name: 'Source 1' })).toBeNull();
 });
 
+test('opens the cited source for a recommendation alongside the versioned sections', () => {
+  render(<BriefContent pov={{ section_brief, why_figma: { primary_products: [
+    { product: 'Figma Make', relevance: 'Prototype with product managers [7]' },
+  ] }, sources_used: [{ citation_number: 7, url: 'https://issuer.example/source', title: 'Product evidence' }] }} personas={null} />);
+  fireEvent.click(screen.getByRole('button', { name: '7' }));
+  expect(screen.getByRole('link', { name: /view source/i }).getAttribute('href')).toBe('https://issuer.example/source');
+});
+
 test('renders the strategy focus and one reference per claim across the versioned sections', () => {
   const cited = 'A distinct claim [C1]';
   const { container } = render(<BriefContent pov={{ why_figma: { primary_products: [
