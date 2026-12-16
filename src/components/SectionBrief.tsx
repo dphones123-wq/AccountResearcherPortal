@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react';
 
-type HierarchyRow = { id: string; name: string; parent_id: string | null; evidence?: string };
+type HierarchyRow = { id: string; name: string; parent_id: string | null; evidence?: string; strategy_focus?: string };
 type Citation = { claim_id: string; sources: { url: string; title: string; excerpts: { evidence_id: string; page?: number; quote?: string }[] }[] };
 type Section = {
   version: 2;
@@ -12,6 +12,7 @@ type Section = {
     macro_forces: string[];
     why_now: Record<string, { level_id: string; trigger: string; why_it_matters: string }[]>;
     why_figma: { work_id: string; evidence: string; relevance: string; hypothesis: string }[];
+    research_gaps?: string[];
   };
   value_pyramid: { objective_topics: { objective_id: string; topic: string; supporting_work: string; product_scale: string }[] };
   source_trail: Citation[];
@@ -36,9 +37,10 @@ function sourceHref(url: string) {
   }
 }
 
-export function SectionBrief({ packet, labels }: {
+export function SectionBrief({ packet, labels, sellerProducts = [] }: {
   packet: Section;
   labels: { about: string; organisation: string; anything: string; now: string; seller: string; pyramid: string; macro: string };
+  sellerProducts?: { product: string; relevance?: string }[];
 }) {
   const [active, setActive] = useState<string | null>(null);
   const { brief, value_pyramid, source_trail } = packet;
@@ -55,11 +57,13 @@ export function SectionBrief({ packet, labels }: {
   const hierarchy = new Map([...strategic_objectives, ...programmes, ...initiatives].map(row => [row.id, plain(row.name)]));
   if (corporate_strategy) hierarchy.set('S', plain(corporate_strategy));
   const citation = active ? citations.get(active) : null;
+  const recommendations = sellerProducts.filter(row => /^(?:Figma Make|(?:Figma )?Advisory Services|FAS)$/i.test(row.product?.trim()));
   const bullets = (values: string[]) => !!values.length && <ul>{values.map((item, i) => <li key={i}>{render(item)}</li>)}</ul>;
   const hierarchyList = (title: string, rows: HierarchyRow[]) => !!rows.length && <>
     <h3>{title}</h3><ul>{rows.map(row => <li key={row.id}>
       <strong>{render(row.name)}</strong>
-      {row.parent_id && hierarchy.has(row.parent_id) && <small>Supports: {hierarchy.get(row.parent_id)}</small>}
+      {row.parent_id === 'S' ? row.strategy_focus && <small>Supports: {plain(row.strategy_focus)}</small>
+        : row.parent_id && hierarchy.has(row.parent_id) && <small>Supports: {hierarchy.get(row.parent_id)}</small>}
       {row.evidence && <p>{render(row.evidence)}</p>}
     </li>)}</ul>
   </>;
@@ -83,18 +87,22 @@ export function SectionBrief({ packet, labels }: {
           <p>{render(row.why_it_matters)}</p></li>)}</ul>
       </Fragment>)}
     </section>}
-    {!!brief.why_figma.length && <section><h2>{labels.seller}</h2>
+    {!!(brief.why_figma.length || recommendations.length) && <section><h2>{labels.seller}</h2>
       <ul>{brief.why_figma.map((row, i) => <li key={i}>
         {hierarchy.has(row.work_id) && <strong>{hierarchy.get(row.work_id)}</strong>}
         <p>{render(row.evidence)}</p><p>{render(row.relevance)}</p>
         {row.hypothesis && <p>Hypothesis: {render(row.hypothesis)}</p>}
       </li>)}</ul>
+      {!!recommendations.length && <ul>{recommendations.map((row, i) => <li key={i}>
+        <strong>{row.product}</strong>{row.relevance && <p>{row.relevance.replace(/\s*\[\d+\]/g, '')}</p>}
+      </li>)}</ul>}
     </section>}
     {!!value_pyramid.objective_topics.length && <section><h2>{labels.pyramid}</h2>
       <ul>{value_pyramid.objective_topics.map(row => <li key={row.objective_id}>
         <strong>{render(row.topic)}</strong><p>{render(row.supporting_work)}</p><p>{render(row.product_scale)}</p>
       </li>)}</ul>
     </section>}
+    {!!brief.research_gaps?.length && <section><h2>Research gaps</h2>{bullets(brief.research_gaps)}</section>}
     {citation && <aside id="section-brief-citation" className="section-brief-citation" aria-label={`Source ${citation.number}`}>
       <div><strong>Source {citation.number}</strong><button type="button" onClick={() => setActive(null)}>Close</button></div>
       {citation.citation.sources.map(source => <div key={source.url}>
