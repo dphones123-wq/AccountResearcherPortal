@@ -37,11 +37,14 @@ function sourceHref(url: string) {
   }
 }
 
-export function SectionBrief({ packet, labels, sellerRecommendations = [], citationsSuspended = false }: {
+export function SectionBrief({ packet, labels, sellerRecommendations, citationsSuspended = false,
+  legacySources = [], legacyResearchGaps }: {
   packet: Section;
   labels: { about: string; organisation: string; anything: string; now: string; seller: string; pyramid: string; macro: string };
-  sellerRecommendations?: React.ReactNode[];
+  sellerRecommendations?: (render: (text: string) => React.ReactNode) => React.ReactNode[];
   citationsSuspended?: boolean;
+  legacySources?: (string | { citation_number?: number; url?: string; title?: string; source?: string })[];
+  legacyResearchGaps?: string | string[];
 }) {
   const [active, setActive] = useState<string | null>(null);
   useEffect(() => {
@@ -49,6 +52,24 @@ export function SectionBrief({ packet, labels, sellerRecommendations = [], citat
   }, [citationsSuspended]);
   const { brief, value_pyramid, source_trail } = packet;
   const citations = new Map(source_trail.map((citation, index) => [citation.claim_id, { citation, number: index + 1 }]));
+  const renderLegacy = (text: string) => text.split(/((?:\[\d+\]\s*(?=\[\d+\]))*\[\d+\])/g).map((part, i) => {
+    if (i % 2 === 0) return <Fragment key={i}>{part}</Fragment>;
+    const numbers = [...new Set([...part.matchAll(/\[(\d+)\]/g)].map(match => Number(match[1])))];
+    const id = `legacy:${numbers.join(',')}`;
+    const sources = numbers.flatMap(number => {
+      const source = legacySources.find(row => typeof row !== 'string' && row.citation_number === number)
+        ?? legacySources[number - 1];
+      if (!source) return [];
+      return typeof source === 'string' ? [{ url: source, title: source, excerpts: [] }]
+        : [{ url: source.url ?? source.source ?? '', title: source.title ?? source.source ?? source.url ?? '', excerpts: [] }];
+    });
+    if (!sources.length) return null;
+    citations.set(id, { number: numbers[0], citation: { claim_id: id, sources } });
+    return <button key={i} type="button" aria-expanded={active === id} aria-label={String(numbers[0])}
+      aria-controls="section-brief-citation" className="section-brief-ref"
+      onClick={() => setActive(active === id ? null : id)}>[{numbers[0]}]</button>;
+  });
+  const recommendations = sellerRecommendations?.(renderLegacy) ?? [];
   const plain = (value: string) => value.replace(/\s*\[C\d+\]/g, '');
   const render = (text?: string) => text?.split(/\[(C\d+)\]/).map((value, i) => {
     const claim = i % 2 === 1 ? citations.get(value) : null;
@@ -57,6 +78,9 @@ export function SectionBrief({ packet, labels, sellerRecommendations = [], citat
       className="section-brief-ref" onClick={() => setActive(active === value ? null : value)}>[{claim.number}]</button>
       : <Fragment key={i}>{i % 2 === 0 ? value : ''}</Fragment>;
   });
+  const fallbackGaps = Array.isArray(legacyResearchGaps) ? legacyResearchGaps : legacyResearchGaps ? [legacyResearchGaps] : [];
+  const gaps = brief.research_gaps?.length ? brief.research_gaps : fallbackGaps;
+  const renderedGaps = gaps.map((gap, i) => <li key={i}>{brief.research_gaps?.length ? render(gap) : renderLegacy(gap)}</li>);
   const { corporate_strategy, strategic_objectives, programmes, initiatives } = brief.why_anything;
   const hierarchy = new Map([...strategic_objectives, ...programmes, ...initiatives].map(row => [row.id, plain(row.name)]));
   if (corporate_strategy) hierarchy.set('S', plain(corporate_strategy));
@@ -65,7 +89,7 @@ export function SectionBrief({ packet, labels, sellerRecommendations = [], citat
   const hierarchyList = (title: string, rows: HierarchyRow[]) => !!rows.length && <>
     <h3>{title}</h3><ul>{rows.map(row => <li key={row.id}>
       <strong>{render(row.name)}</strong>
-      {row.parent_id === 'S' ? corporate_strategy && <small>Supports: {row.strategy_focus
+      {row.parent_id === 'S' ? (row.strategy_focus || corporate_strategy) && <small>Supports: {row.strategy_focus
         ? plain(row.strategy_focus) : <a href="#section-corporate-strategy">Corporate strategy</a>}</small>
         : row.parent_id && hierarchy.has(row.parent_id) && <small>Supports: {hierarchy.get(row.parent_id)}</small>}
       {row.evidence && <p>{render(row.evidence)}</p>}
@@ -91,23 +115,23 @@ export function SectionBrief({ packet, labels, sellerRecommendations = [], citat
           <p>{render(row.why_it_matters)}</p></li>)}</ul>
       </Fragment>)}
     </section>}
-    {!!(brief.why_figma.length || sellerRecommendations.length) && <section><h2>{labels.seller}</h2>
+    {!!(brief.why_figma.length || recommendations.length) && <section><h2>{labels.seller}</h2>
       <ul>{brief.why_figma.map((row, i) => <li key={i}>
         {hierarchy.has(row.work_id) && <strong>{hierarchy.get(row.work_id)}</strong>}
         <p>{render(row.evidence)}</p><p>{render(row.relevance)}</p>
         {row.hypothesis && <p>Hypothesis: {render(row.hypothesis)}</p>}
       </li>)}</ul>
-      {sellerRecommendations}
+      {recommendations}
     </section>}
     {!!value_pyramid.objective_topics.length && <section><h2>{labels.pyramid}</h2>
       <ul>{value_pyramid.objective_topics.map(row => <li key={row.objective_id}>
         <strong>{render(row.topic)}</strong><p>{render(row.supporting_work)}</p><p>{render(row.product_scale)}</p>
       </li>)}</ul>
     </section>}
-    {!!brief.research_gaps?.length && <section><h2>Research gaps</h2>{bullets(brief.research_gaps)}</section>}
+    {!!gaps.length && <section><h2>Research gaps</h2><ul>{renderedGaps}</ul></section>}
     {citation && <aside id="section-brief-citation" className="section-brief-citation" aria-label={`Source ${citation.number}`}>
       <div><strong>Source {citation.number}</strong><button type="button" onClick={() => setActive(null)}>Close</button></div>
-      {citation.citation.sources.map(source => <div key={source.url}>
+      {citation.citation.sources.map((source, i) => <div key={i}>
         <a href={sourceHref(source.url)} target="_blank" rel="noreferrer">{source.title}</a>
         {source.excerpts.map(excerpt => <blockquote key={excerpt.evidence_id}>
           {excerpt.page && <small>PDF page {excerpt.page}</small>}{excerpt.quote}

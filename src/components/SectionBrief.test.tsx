@@ -43,12 +43,28 @@ test('clears an open citation when the mobile actions sheet opens', () => {
   expect(screen.queryByRole('complementary', { name: 'Source 1' })).toBeNull();
 });
 
-test('opens the cited source for a recommendation alongside the versioned sections', () => {
-  render(<BriefContent pov={{ section_brief, why_figma: { primary_products: [
-    { product: 'Figma Make', relevance: 'Prototype with product managers [7]' },
-  ] }, sources_used: [{ citation_number: 7, url: 'https://issuer.example/source', title: 'Product evidence' }] }} personas={null} />);
+test('opens all cited sources from one recommendation marker', () => {
+  const { container } = render(<BriefContent pov={{ section_brief, why_figma: { primary_products: [
+    { product: 'Figma Make', relevance: 'Prototype with product managers [7] [8][7]' },
+  ] }, sources_used: [{ citation_number: 7, url: 'https://issuer.example/source', title: 'Product evidence' },
+    { citation_number: 8, url: 'https://issuer.example/second', title: 'Other evidence' }] }} personas={null} />);
+  expect(container.querySelectorAll('section button[aria-controls="section-brief-citation"]')).toHaveLength(2);
   fireEvent.click(screen.getByRole('button', { name: '7' }));
-  expect(screen.getByRole('link', { name: /view source/i }).getAttribute('href')).toBe('https://issuer.example/source');
+  expect(screen.getByRole('link', { name: 'Product evidence' }).getAttribute('href')).toBe('https://issuer.example/source');
+  expect(screen.getByRole('link', { name: 'Other evidence' }).getAttribute('href')).toBe('https://issuer.example/second');
+});
+
+test('shows stored gaps as a fallback and strategy focus without a strategy summary', () => {
+  const packet = { ...section_brief, brief: { ...brief, research_gaps: [], why_anything: {
+    ...brief.why_anything, strategic_objectives: [{ id: 'O1', name: 'Objective', parent_id: 'S', strategy_focus: 'Self-service' }],
+  } } };
+  const pov = { section_brief: packet, research_gaps: ['Stored gap'] };
+  const { rerender } = render(<BriefContent pov={pov} personas={null} />);
+  expect(screen.getByText('Stored gap')).toBeTruthy();
+  expect(screen.getByText('Supports: Self-service')).toBeTruthy();
+  rerender(<BriefContent pov={{ ...pov, section_brief: { ...packet, brief: { ...packet.brief, research_gaps: ['Packet gap'] } } }} personas={null} />);
+  expect(screen.queryByText('Stored gap')).toBeNull();
+  expect(screen.getByText('Packet gap')).toBeTruthy();
 });
 
 test('renders the strategy focus and one reference per claim across the versioned sections', () => {

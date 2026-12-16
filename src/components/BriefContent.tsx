@@ -2114,7 +2114,10 @@ function WhyNowSection({ pov, sources, feedbackNode, onCitationClick, market }: 
 /*  Section: Why Figma                                                 */
 /* ------------------------------------------------------------------ */
 
-function ProductItem({ product, sources, onCitationClick }: { product: any; sources?: any[]; onCitationClick?: (i: number, src: any, e: React.MouseEvent) => void }) {
+function ProductItem({ product, sources, onCitationClick, citedRelevance }: {
+  product: any; sources?: any[]; onCitationClick?: (i: number, src: any, e: React.MouseEvent) => void;
+  citedRelevance?: React.ReactNode;
+}) {
   const name = product?.product || '';
   const relevance = product?.relevance || '';
 
@@ -2130,7 +2133,8 @@ function ProductItem({ product, sources, onCitationClick }: { product: any; sour
         {name}
       </div>
       {relevance && (
-        <CitedProse text={relevance} sources={sources} style={{ fontSize: 15, color: COLORS.secondary, lineHeight: 1.6, fontWeight: 400 }} onCitationClick={onCitationClick} />
+        citedRelevance ? <p>{citedRelevance}</p>
+          : <CitedProse text={relevance} sources={sources} style={{ fontSize: 15, color: COLORS.secondary, lineHeight: 1.6, fontWeight: 400 }} onCitationClick={onCitationClick} />
       )}
     </div>
   );
@@ -3613,12 +3617,12 @@ export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole,
         <IcpSection pov={pov} sources={allSources} onCitationClick={onCitationClick} market={market} />
       )}
 
-      {sectionBrief ? <SectionBrief packet={sectionBrief} citationsSuspended={citationsSuspended} sellerRecommendations={
+      {sectionBrief ? <SectionBrief packet={sectionBrief} citationsSuspended={citationsSuspended}
+        legacySources={allSources} legacyResearchGaps={pov?.research_gaps} sellerRecommendations={renderRelevance =>
         (pov?.why_figma?.primary_products ?? [])
           .filter((row: any) => /^(?:Figma Make|(?:Figma )?Advisory Services|FAS)$/i.test(row?.product?.trim()))
-          .map((row: any, i: number) => <ProductItem key={i} product={{ ...row,
-            relevance: row.relevance?.replace(/(\[\d+\])(?:\s*\[\d+\])+/g, '$1'),
-          }} sources={allSources} onCitationClick={onCitationClick} />)
+          .map((row: any, i: number) => <ProductItem key={i} product={row}
+            citedRelevance={row.relevance ? renderRelevance(row.relevance) : undefined} />)
       } labels={{
         about: labels.section_about, organisation: labels.section_org_structure, anything: labels.section_why_anything,
         now: labels.section_why_now, seller: labels.section_why_figma, pyramid: labels.section_value_pyramid,
