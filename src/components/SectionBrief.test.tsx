@@ -45,7 +45,7 @@ test('clears an open citation when the mobile actions sheet opens', () => {
 
 test('opens all cited sources from one recommendation marker', () => {
   const { container } = render(<BriefContent pov={{ section_brief,
-    distilled_intel: '[SOURCE: https://issuer.example/source] The product teams use prototypes to align on new workflows.',
+    distilled_intel: '[SOURCE: https://issuer.example/source] The product teams use prototypes to align on new workflows.\n- A neighbouring claim does not belong to this source.',
     why_figma: { primary_products: [
     { product: 'Figma Make', relevance: 'Prototype with product managers [7] [8][7]' },
   ] }, sources_used: [{ citation_number: 7, url: 'https://issuer.example/source', title: 'Product evidence' },
@@ -57,6 +57,9 @@ test('opens all cited sources from one recommendation marker', () => {
   expect(screen.getByRole('link', { name: 'Other evidence' }).getAttribute('href')).toBe('https://issuer.example/second');
   expect(screen.getByText('The product teams use prototypes to align on new workflows.')).toBeTruthy();
   expect(screen.getByText('The design team tested these workflows with customers.')).toBeTruthy();
+  expect(screen.queryByText(/neighbouring claim/)).toBeNull();
+  expect(screen.getAllByText('Summary:')).toHaveLength(2);
+  expect(container.querySelector('#section-brief-citation blockquote')).toBeNull();
 });
 
 test('shows stored gaps as a fallback and strategy focus without a strategy summary', () => {

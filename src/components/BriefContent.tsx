@@ -1127,7 +1127,7 @@ function CitedProse({ text, sources, style, onCitationClick }: {
 /*  Citation snippet extraction                                        */
 /* ------------------------------------------------------------------ */
 
-function extractSnippet(distilledIntel: string | null | undefined, sourceUrl: string): string | null {
+function extractSnippet(distilledIntel: string | null | undefined, sourceUrl: string, singleClaim = false): string | null {
   if (!distilledIntel || !sourceUrl) return null;
 
   // distilled_intel uses [SOURCE: <url>] tags before each factual claim
@@ -1145,20 +1145,22 @@ function extractSnippet(distilledIntel: string | null | undefined, sourceUrl: st
       if (tagStart === -1) return null;
       const tagEnd = distilledIntel.indexOf(']', tagStart);
       if (tagEnd === -1 || tagEnd < shortIdx) return null;
-      return extractAroundTag(distilledIntel, tagStart, tagEnd + 1);
+      return extractAroundTag(distilledIntel, tagEnd + 1, singleClaim);
     } catch {
       return null;
     }
   }
 
-  return extractAroundTag(distilledIntel, tagIdx, tagIdx + tag.length);
+  return extractAroundTag(distilledIntel, tagIdx + tag.length, singleClaim);
 }
 
-function extractAroundTag(text: string, _tagStart: number, tagEnd: number): string | null {
+function extractAroundTag(text: string, tagEnd: number, singleClaim: boolean): string | null {
   // Grab the content after the tag until the next [SOURCE:] or section heading or 300 chars
-  const afterTag = text.slice(tagEnd).trimStart();
-  const nextTag = afterTag.search(/\[SOURCE:|^##\s/m);
-  const chunk = nextTag > 0 ? afterTag.slice(0, nextTag) : afterTag.slice(0, 400);
+  const raw = text.slice(tagEnd);
+  if (singleClaim && /^[ \t]*\r?\n\s*(?:[-*+•]|\d+\.)\s/u.test(raw)) return null;
+  const afterTag = raw.trimStart();
+  const nextTag = afterTag.search(singleClaim ? /\[SOURCE:|\r?\n/m : /\[SOURCE:|^##\s/m);
+  const chunk = nextTag >= 0 ? afterTag.slice(0, nextTag) : afterTag.slice(0, 400);
 
   // Split into sentences and take 2-3
   const sentences = chunk.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 10);
@@ -3619,7 +3621,7 @@ export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole,
 
       {sectionBrief ? <SectionBrief packet={sectionBrief} citationsSuspended={citationsSuspended}
         legacySources={allSources} legacyResearchGaps={pov?.research_gaps}
-        legacySnippet={url => extractSnippet(pov?.distilled_intel, url)} sellerRecommendations={renderRelevance =>
+        legacySnippet={url => extractSnippet(pov?.distilled_intel, url, true)} sellerRecommendations={renderRelevance =>
         (pov?.why_figma?.primary_products ?? [])
           .filter((row: any) => /^(?:Figma Make|(?:Figma )?Advisory Services|FAS)$/i.test(row?.product?.trim()))
           .map((row: any, i: number) => <ProductItem key={i} product={row}

@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useState } from 'react';
 
 type HierarchyRow = { id: string; name: string; parent_id: string | null; evidence?: string; strategy_focus?: string };
-type Citation = { claim_id: string; sources: { url: string; title: string; excerpts: { evidence_id: string; page?: number; quote?: string }[] }[] };
+type Citation = { claim_id: string; sources: { url: string; title: string; summary?: string;
+  excerpts: { evidence_id: string; page?: number; quote?: string }[] }[] };
 type Section = {
   version: 2;
   brief: {
@@ -64,9 +65,9 @@ export function SectionBrief({ packet, labels, sellerRecommendations, citationsS
       if (!source) return [];
       const url = typeof source === 'string' ? source : source.url ?? source.source ?? '';
       const title = typeof source === 'string' ? source : source.title ?? source.source ?? url;
-      const quote = legacySnippet?.(url) || (typeof source === 'string' ? null
+      const summary = legacySnippet?.(url) || (typeof source === 'string' ? undefined
         : source.snippet || source.description || source.what_it_provided);
-      return [{ url, title, excerpts: quote ? [{ evidence_id: `legacy-${number}`, quote }] : [] }];
+      return [{ url, title, summary, excerpts: [] }];
     });
     if (!sources.length) return null;
     citations.set(id, { number: numbers[0], citation: { claim_id: id, sources } });
@@ -138,6 +139,7 @@ export function SectionBrief({ packet, labels, sellerRecommendations, citationsS
       <div><strong>Source {citation.number}</strong><button type="button" onClick={() => setActive(null)}>Close</button></div>
       {citation.citation.sources.map((source, i) => <div key={i}>
         <a href={sourceHref(source.url)} target="_blank" rel="noreferrer">{source.title}</a>
+        {source.summary && <p><small>Summary: </small>{source.summary}</p>}
         {source.excerpts.map(excerpt => <blockquote key={excerpt.evidence_id}>
           {excerpt.page && <small>PDF page {excerpt.page}</small>}{excerpt.quote}
         </blockquote>)}
