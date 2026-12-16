@@ -5,6 +5,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { supabase, workerFetch, openBriefFile } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import Layout from '../components/Layout';
+import { readSectionBrief } from '../components/SectionBrief';
 import TableSkeleton from '../components/TableSkeleton';
 import usePageTitle from '../hooks/usePageTitle';
 import useWindowWidth from '../hooks/useWindowWidth';
@@ -1030,7 +1031,7 @@ export default function BriefView() {
         </div>
 
         {/* Research Gaps warning — separate card below header */}
-        {pov?.research_gaps && (
+        {pov?.research_gaps && !readSectionBrief(pov.section_brief) && (
           <details style={{
             background: 'var(--badge-yellow-bg)', border: '1px solid var(--badge-yellow-text)',
             borderRadius: 6, marginTop: 10, marginBottom: 16, cursor: 'pointer',
@@ -1109,6 +1110,7 @@ export default function BriefView() {
             valuePyramid={brief?.value_pyramid || pov?.value_pyramid}
             userRole={userProfile?.role}
             market={run?.market}
+            citationsSuspended={mobileActionsOpen}
           />
         )}
       </div>

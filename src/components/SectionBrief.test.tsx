@@ -32,6 +32,17 @@ test('uses the legacy view for absent and unsupported packet versions', () => {
   expect(container.querySelector('[data-section-brief-version]')).toBeNull();
 });
 
+test('clears an open citation when the mobile actions sheet opens', () => {
+  const pov = { section_brief };
+  const { rerender } = render(<BriefContent pov={pov} personas={null} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Source 1' }));
+  expect(screen.getByRole('complementary', { name: 'Source 1' })).toBeTruthy();
+  rerender(<BriefContent pov={pov} personas={null} citationsSuspended />);
+  expect(screen.queryByRole('complementary', { name: 'Source 1' })).toBeNull();
+  rerender(<BriefContent pov={pov} personas={null} />);
+  expect(screen.queryByRole('complementary', { name: 'Source 1' })).toBeNull();
+});
+
 test('renders the strategy focus and one reference per claim across the versioned sections', () => {
   const cited = 'A distinct claim [C1]';
   const { container } = render(<BriefContent pov={{ why_figma: { primary_products: [

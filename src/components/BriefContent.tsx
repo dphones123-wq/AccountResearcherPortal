@@ -3568,11 +3568,12 @@ function SourcesSection({ pov, market }: { pov: any; market?: string | null }) {
 /*  Run History                                                        */
 /* ------------------------------------------------------------------ */
 
-export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole, market, revenueHeadline }: {
+export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole, market, revenueHeadline, citationsSuspended = false }: {
   pov: any; personas: any; hooksData?: any; valuePyramid?: any;
   userRole?: string;
   market?: string | null;
   revenueHeadline?: string | null;
+  citationsSuspended?: boolean;
 }) {
   const allSources = pov?.sources_used || [];
   const sectionBrief = readSectionBrief(pov?.section_brief);
@@ -3601,6 +3602,10 @@ export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole,
 
   const onCitationClick = (i: number, src: any, e: React.MouseEvent) => handleCitationClick(i, src, e);
 
+  useEffect(() => {
+    if (citationsSuspended) setCitationTooltip(null);
+  }, [citationsSuspended]);
+
   return (
     <>
       {/* 1. ICP Fit (manager/admin only) */}
@@ -3608,7 +3613,7 @@ export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole,
         <IcpSection pov={pov} sources={allSources} onCitationClick={onCitationClick} market={market} />
       )}
 
-      {sectionBrief ? <SectionBrief packet={sectionBrief} sellerProducts={pov?.why_figma?.primary_products} labels={{
+      {sectionBrief ? <SectionBrief packet={sectionBrief} citationsSuspended={citationsSuspended} sellerProducts={pov?.why_figma?.primary_products} labels={{
         about: labels.section_about, organisation: labels.section_org_structure, anything: labels.section_why_anything,
         now: labels.section_why_now, seller: labels.section_why_figma, pyramid: labels.section_value_pyramid,
         macro: labels.callout_macro_forces,
@@ -3659,7 +3664,7 @@ export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole,
       <SourcesSection pov={pov} market={market} />
 
       {/* Citation tooltip */}
-      {citationTooltip && (
+      {citationTooltip && !citationsSuspended && (
         <>
           <div style={{ position: 'fixed', inset: 0, zIndex: 999 }} onClick={() => setCitationTooltip(null)} />
           <CitationTooltip tooltip={citationTooltip} />

@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 
 type HierarchyRow = { id: string; name: string; parent_id: string | null; evidence?: string; strategy_focus?: string };
 type Citation = { claim_id: string; sources: { url: string; title: string; excerpts: { evidence_id: string; page?: number; quote?: string }[] }[] };
@@ -37,12 +37,16 @@ function sourceHref(url: string) {
   }
 }
 
-export function SectionBrief({ packet, labels, sellerProducts = [] }: {
+export function SectionBrief({ packet, labels, sellerProducts = [], citationsSuspended = false }: {
   packet: Section;
   labels: { about: string; organisation: string; anything: string; now: string; seller: string; pyramid: string; macro: string };
   sellerProducts?: { product: string; relevance?: string }[];
+  citationsSuspended?: boolean;
 }) {
   const [active, setActive] = useState<string | null>(null);
+  useEffect(() => {
+    if (citationsSuspended) setActive(null);
+  }, [citationsSuspended]);
   const { brief, value_pyramid, source_trail } = packet;
   const citations = new Map(source_trail.map((citation, index) => [citation.claim_id, { citation, number: index + 1 }]));
   const plain = (value: string) => value.replace(/\s*\[C\d+\]/g, '');
@@ -56,7 +60,7 @@ export function SectionBrief({ packet, labels, sellerProducts = [] }: {
   const { corporate_strategy, strategic_objectives, programmes, initiatives } = brief.why_anything;
   const hierarchy = new Map([...strategic_objectives, ...programmes, ...initiatives].map(row => [row.id, plain(row.name)]));
   if (corporate_strategy) hierarchy.set('S', plain(corporate_strategy));
-  const citation = active ? citations.get(active) : null;
+  const citation = active && !citationsSuspended ? citations.get(active) : null;
   const recommendations = sellerProducts.filter(row => /^(?:Figma Make|(?:Figma )?Advisory Services|FAS)$/i.test(row.product?.trim()));
   const bullets = (values: string[]) => !!values.length && <ul>{values.map((item, i) => <li key={i}>{render(item)}</li>)}</ul>;
   const hierarchyList = (title: string, rows: HierarchyRow[]) => !!rows.length && <>
