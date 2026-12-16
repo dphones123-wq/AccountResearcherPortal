@@ -44,14 +44,19 @@ test('clears an open citation when the mobile actions sheet opens', () => {
 });
 
 test('opens all cited sources from one recommendation marker', () => {
-  const { container } = render(<BriefContent pov={{ section_brief, why_figma: { primary_products: [
+  const { container } = render(<BriefContent pov={{ section_brief,
+    distilled_intel: '[SOURCE: https://issuer.example/source] The product teams use prototypes to align on new workflows.',
+    why_figma: { primary_products: [
     { product: 'Figma Make', relevance: 'Prototype with product managers [7] [8][7]' },
   ] }, sources_used: [{ citation_number: 7, url: 'https://issuer.example/source', title: 'Product evidence' },
-    { citation_number: 8, url: 'https://issuer.example/second', title: 'Other evidence' }] }} personas={null} />);
+    { citation_number: 8, url: 'https://issuer.example/second', title: 'Other evidence',
+      description: 'The design team tested these workflows with customers.' }] }} personas={null} />);
   expect(container.querySelectorAll('section button[aria-controls="section-brief-citation"]')).toHaveLength(2);
   fireEvent.click(screen.getByRole('button', { name: '7' }));
   expect(screen.getByRole('link', { name: 'Product evidence' }).getAttribute('href')).toBe('https://issuer.example/source');
   expect(screen.getByRole('link', { name: 'Other evidence' }).getAttribute('href')).toBe('https://issuer.example/second');
+  expect(screen.getByText('The product teams use prototypes to align on new workflows.')).toBeTruthy();
+  expect(screen.getByText('The design team tested these workflows with customers.')).toBeTruthy();
 });
 
 test('shows stored gaps as a fallback and strategy focus without a strategy summary', () => {

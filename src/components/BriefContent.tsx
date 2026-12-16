@@ -3618,7 +3618,8 @@ export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole,
       )}
 
       {sectionBrief ? <SectionBrief packet={sectionBrief} citationsSuspended={citationsSuspended}
-        legacySources={allSources} legacyResearchGaps={pov?.research_gaps} sellerRecommendations={renderRelevance =>
+        legacySources={allSources} legacyResearchGaps={pov?.research_gaps}
+        legacySnippet={url => extractSnippet(pov?.distilled_intel, url)} sellerRecommendations={renderRelevance =>
         (pov?.why_figma?.primary_products ?? [])
           .filter((row: any) => /^(?:Figma Make|(?:Figma )?Advisory Services|FAS)$/i.test(row?.product?.trim()))
           .map((row: any, i: number) => <ProductItem key={i} product={row}

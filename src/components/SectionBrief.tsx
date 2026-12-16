@@ -38,13 +38,15 @@ function sourceHref(url: string) {
 }
 
 export function SectionBrief({ packet, labels, sellerRecommendations, citationsSuspended = false,
-  legacySources = [], legacyResearchGaps }: {
+  legacySources = [], legacyResearchGaps, legacySnippet }: {
   packet: Section;
   labels: { about: string; organisation: string; anything: string; now: string; seller: string; pyramid: string; macro: string };
   sellerRecommendations?: (render: (text: string) => React.ReactNode) => React.ReactNode[];
   citationsSuspended?: boolean;
-  legacySources?: (string | { citation_number?: number; url?: string; title?: string; source?: string })[];
+  legacySources?: (string | { citation_number?: number; url?: string; title?: string; source?: string;
+    snippet?: string; description?: string; what_it_provided?: string })[];
   legacyResearchGaps?: string | string[];
+  legacySnippet?: (url: string) => string | null;
 }) {
   const [active, setActive] = useState<string | null>(null);
   useEffect(() => {
@@ -60,8 +62,11 @@ export function SectionBrief({ packet, labels, sellerRecommendations, citationsS
       const source = legacySources.find(row => typeof row !== 'string' && row.citation_number === number)
         ?? legacySources[number - 1];
       if (!source) return [];
-      return typeof source === 'string' ? [{ url: source, title: source, excerpts: [] }]
-        : [{ url: source.url ?? source.source ?? '', title: source.title ?? source.source ?? source.url ?? '', excerpts: [] }];
+      const url = typeof source === 'string' ? source : source.url ?? source.source ?? '';
+      const title = typeof source === 'string' ? source : source.title ?? source.source ?? url;
+      const quote = legacySnippet?.(url) || (typeof source === 'string' ? null
+        : source.snippet || source.description || source.what_it_provided);
+      return [{ url, title, excerpts: quote ? [{ evidence_id: `legacy-${number}`, quote }] : [] }];
     });
     if (!sources.length) return null;
     citations.set(id, { number: numbers[0], citation: { claim_id: id, sources } });
