@@ -60,13 +60,15 @@ test('renders the strategy focus and one reference per claim across the versione
     ...section_brief,
     brief: { ...brief, business_performance: [cited], business_structure: [cited], macro_forces: [cited],
       why_anything: { ...brief.why_anything, corporate_strategy: 'Full strategy text',
-        strategic_objectives: [{ id: 'O1', name: cited, parent_id: 'S', strategy_focus: 'Digital self-service' }] },
+        strategic_objectives: [{ id: 'O1', name: cited, parent_id: 'S', strategy_focus: 'Digital self-service' }],
+        programmes: [{ id: 'P1', name: 'Platform rollout', parent_id: 'S' }] },
       why_now: { 'Internal commitments': [{ level_id: 'O1', trigger: cited, why_it_matters: cited }] },
       why_figma: [{ work_id: 'O1', evidence: cited, relevance: cited, hypothesis: cited }],
       research_gaps: [cited] },
     value_pyramid: { objective_topics: [{ objective_id: 'O1', topic: cited, supporting_work: cited, product_scale: cited }] },
   } }} personas={null} />);
   expect(screen.getByText('Supports: Digital self-service')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Corporate strategy' }).getAttribute('href')).toBe('#section-corporate-strategy');
   expect(screen.getByText('Prototype with product managers')).toBeTruthy();
   expect(screen.getByText('Help standardise a design system')).toBeTruthy();
   expect(screen.getAllByText('Full strategy text')).toHaveLength(1);

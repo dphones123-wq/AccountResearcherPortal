@@ -65,7 +65,8 @@ export function SectionBrief({ packet, labels, sellerRecommendations = [], citat
   const hierarchyList = (title: string, rows: HierarchyRow[]) => !!rows.length && <>
     <h3>{title}</h3><ul>{rows.map(row => <li key={row.id}>
       <strong>{render(row.name)}</strong>
-      {row.parent_id === 'S' ? row.strategy_focus && <small>Supports: {plain(row.strategy_focus)}</small>
+      {row.parent_id === 'S' ? corporate_strategy && <small>Supports: {row.strategy_focus
+        ? plain(row.strategy_focus) : <a href="#section-corporate-strategy">Corporate strategy</a>}</small>
         : row.parent_id && hierarchy.has(row.parent_id) && <small>Supports: {hierarchy.get(row.parent_id)}</small>}
       {row.evidence && <p>{render(row.evidence)}</p>}
     </li>)}</ul>
@@ -77,7 +78,7 @@ export function SectionBrief({ packet, labels, sellerRecommendations = [], citat
       {!!brief.business_structure.length && <><h3>{labels.organisation}</h3>{bullets(brief.business_structure)}</>}
     </section>
     <section><h2>{labels.anything}</h2>
-      {corporate_strategy && <p>{render(corporate_strategy)}</p>}
+      {corporate_strategy && <p id="section-corporate-strategy">{render(corporate_strategy)}</p>}
       {hierarchyList('Objectives', strategic_objectives)}
       {hierarchyList('Programmes', programmes)}
       {hierarchyList('Initiatives', initiatives)}
