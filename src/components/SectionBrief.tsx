@@ -1,0 +1,108 @@
+import { Fragment, useState } from 'react';
+
+type HierarchyRow = { id: string; name: string; parent_id: string | null; evidence?: string };
+type Citation = { claim_id: string; sources: { url: string; title: string; excerpts: { evidence_id: string; page?: number; quote?: string }[] }[] };
+type Section = {
+  version: 2;
+  brief: {
+    about: { who_they_are?: string; what_they_do?: string; how_they_make_money?: string };
+    business_performance: string[];
+    business_structure: string[];
+    why_anything: { corporate_strategy?: string; strategic_objectives: HierarchyRow[]; programmes: HierarchyRow[]; initiatives: HierarchyRow[] };
+    macro_forces: string[];
+    why_now: Record<string, { level_id: string; trigger: string; why_it_matters: string }[]>;
+    why_figma: { work_id: string; evidence: string; relevance: string; hypothesis: string }[];
+  };
+  value_pyramid: { objective_topics: { objective_id: string; topic: string; supporting_work: string; product_scale: string }[] };
+  source_trail: Citation[];
+};
+
+export function readSectionBrief(value: unknown): Section | null {
+  const packet = value as Section | null;
+  const brief = packet?.brief;
+  const hierarchy = brief?.why_anything;
+  return packet?.version === 2 && brief?.about && brief.why_now && hierarchy &&
+    [brief.business_performance, brief.business_structure, brief.macro_forces, brief.why_figma,
+      hierarchy.strategic_objectives, hierarchy.programmes, hierarchy.initiatives,
+      packet.value_pyramid?.objective_topics, packet.source_trail].every(Array.isArray) ? packet : null;
+}
+
+function sourceHref(url: string) {
+  try {
+    const parsed = new URL(url);
+    return ['https:', 'http:'].includes(parsed.protocol) ? parsed.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function SectionBrief({ packet, labels }: {
+  packet: Section;
+  labels: { about: string; organisation: string; anything: string; now: string; seller: string; pyramid: string; macro: string };
+}) {
+  const [active, setActive] = useState<string | null>(null);
+  const { brief, value_pyramid, source_trail } = packet;
+  const citations = new Map(source_trail.map((citation, index) => [citation.claim_id, { citation, number: index + 1 }]));
+  const plain = (value: string) => value.replace(/\s*\[C\d+\]/g, '');
+  const render = (text?: string) => text?.split(/\[(C\d+)\]/).map((value, i) => {
+    const claim = i % 2 === 1 ? citations.get(value) : null;
+    return claim ? <button key={i} type="button" aria-expanded={active === value}
+      aria-label={`Source ${claim.number}`} aria-controls="section-brief-citation"
+      className="section-brief-ref" onClick={() => setActive(active === value ? null : value)}>[{claim.number}]</button>
+      : <Fragment key={i}>{i % 2 === 0 ? value : ''}</Fragment>;
+  });
+  const { corporate_strategy, strategic_objectives, programmes, initiatives } = brief.why_anything;
+  const hierarchy = new Map([...strategic_objectives, ...programmes, ...initiatives].map(row => [row.id, plain(row.name)]));
+  if (corporate_strategy) hierarchy.set('S', plain(corporate_strategy));
+  const citation = active ? citations.get(active) : null;
+  const bullets = (values: string[]) => !!values.length && <ul>{values.map((item, i) => <li key={i}>{render(item)}</li>)}</ul>;
+  const hierarchyList = (title: string, rows: HierarchyRow[]) => !!rows.length && <>
+    <h3>{title}</h3><ul>{rows.map(row => <li key={row.id}>
+      <strong>{render(row.name)}</strong>
+      {row.parent_id && hierarchy.has(row.parent_id) && <small>Supports: {hierarchy.get(row.parent_id)}</small>}
+      {row.evidence && <p>{render(row.evidence)}</p>}
+    </li>)}</ul>
+  </>;
+  return <div className="section-brief" data-section-brief-version="2">
+    <section><h2>{labels.about}</h2>
+      {Object.values(brief.about).filter(Boolean).map((value, i) => <p key={i}>{render(value)}</p>)}
+      {!!brief.business_performance.length && <><h3>Business performance</h3>{bullets(brief.business_performance)}</>}
+      {!!brief.business_structure.length && <><h3>{labels.organisation}</h3>{bullets(brief.business_structure)}</>}
+    </section>
+    <section><h2>{labels.anything}</h2>
+      {corporate_strategy && <p>{render(corporate_strategy)}</p>}
+      {hierarchyList('Objectives', strategic_objectives)}
+      {hierarchyList('Programmes', programmes)}
+      {hierarchyList('Initiatives', initiatives)}
+      {!!brief.macro_forces.length && <><h3>{labels.macro}</h3>{bullets(brief.macro_forces)}</>}
+    </section>
+    {Object.values(brief.why_now).some(rows => rows.length) && <section><h2>{labels.now}</h2>
+      {Object.entries(brief.why_now).filter(([, rows]) => rows.length).map(([group, rows]) => <Fragment key={group}>
+        <h3>{group}</h3><ul>{rows.map((row, i) => <li key={i}><strong>{render(row.trigger)}</strong>
+          {hierarchy.has(row.level_id) && <small>Work: {hierarchy.get(row.level_id)}</small>}
+          <p>{render(row.why_it_matters)}</p></li>)}</ul>
+      </Fragment>)}
+    </section>}
+    {!!brief.why_figma.length && <section><h2>{labels.seller}</h2>
+      <ul>{brief.why_figma.map((row, i) => <li key={i}>
+        {hierarchy.has(row.work_id) && <strong>{hierarchy.get(row.work_id)}</strong>}
+        <p>{render(row.evidence)}</p><p>{render(row.relevance)}</p>
+        {row.hypothesis && <p>Hypothesis: {render(row.hypothesis)}</p>}
+      </li>)}</ul>
+    </section>}
+    {!!value_pyramid.objective_topics.length && <section><h2>{labels.pyramid}</h2>
+      <ul>{value_pyramid.objective_topics.map(row => <li key={row.objective_id}>
+        <strong>{render(row.topic)}</strong><p>{render(row.supporting_work)}</p><p>{render(row.product_scale)}</p>
+      </li>)}</ul>
+    </section>}
+    {citation && <aside id="section-brief-citation" className="section-brief-citation" aria-label={`Source ${citation.number}`}>
+      <div><strong>Source {citation.number}</strong><button type="button" onClick={() => setActive(null)}>Close</button></div>
+      {citation.citation.sources.map(source => <div key={source.url}>
+        <a href={sourceHref(source.url)} target="_blank" rel="noreferrer">{source.title}</a>
+        {source.excerpts.map(excerpt => <blockquote key={excerpt.evidence_id}>
+          {excerpt.page && <small>PDF page {excerpt.page}</small>}{excerpt.quote}
+        </blockquote>)}
+      </div>)}
+    </aside>}
+  </div>;
+}

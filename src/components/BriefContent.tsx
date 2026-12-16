@@ -6,6 +6,7 @@ import { servicesArrFloor, foundServiceTriggers } from '../lib/services-value';
 import { whitespaceTotalValue } from '../lib/whitespace-total';
 import { SELLER } from '../lib/deployment';
 import { mergeExecutives } from '../lib/exec-deep-dive';
+import { readSectionBrief, SectionBrief } from './SectionBrief';
 
 export type LabelKey =
   | 'section_icp_fit' | 'section_about' | 'section_org_structure'
@@ -3574,6 +3575,8 @@ export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole,
   revenueHeadline?: string | null;
 }) {
   const allSources = pov?.sources_used || [];
+  const sectionBrief = readSectionBrief(pov?.section_brief);
+  const labels = getLabels(market);
   void ProofPointsSection; // Retained but removed from render tree (2026-04-01 reframe)
 
   const [citationTooltip, setCitationTooltip] = useState<{
@@ -3605,6 +3608,11 @@ export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole,
         <IcpSection pov={pov} sources={allSources} onCitationClick={onCitationClick} market={market} />
       )}
 
+      {sectionBrief ? <SectionBrief packet={sectionBrief} labels={{
+        about: labels.section_about, organisation: labels.section_org_structure, anything: labels.section_why_anything,
+        now: labels.section_why_now, seller: labels.section_why_figma, pyramid: labels.section_value_pyramid,
+        macro: labels.callout_macro_forces,
+      }} /> : <>
       {/* 2. About */}
       <AboutSection pov={pov} sources={allSources} onCitationClick={onCitationClick} market={market} revenueHeadline={revenueHeadline} />
 
@@ -3619,12 +3627,13 @@ export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole,
 
       {/* 5. Why Figma */}
       <WhyFigmaSection pov={pov} sources={allSources} onCitationClick={onCitationClick} market={market} />
+      </>}
 
       {/* 5.5 Whitespace & Opportunity */}
       <WhitespaceSection pov={pov} market={market} />
 
       {/* 6. Value Pyramid */}
-      <ValuePyramidSection pyramid={valuePyramid} market={market} />
+      {!sectionBrief && <ValuePyramidSection pyramid={valuePyramid} market={market} />}
 
       {/* 8. Digital Products */}
       <DigitalProductsSection pov={pov} market={market} />
