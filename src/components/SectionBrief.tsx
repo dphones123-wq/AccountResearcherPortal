@@ -99,11 +99,19 @@ export function SectionBrief({ packet, labels, sellerRecommendations, citationsS
   const { corporate_strategy, strategic_objectives, programmes, initiatives } = brief.why_anything;
   const hierarchy = new Map([...strategic_objectives, ...programmes, ...initiatives].map(row => [row.id, plain(row.name)]));
   if (corporate_strategy) hierarchy.set('S', plain(corporate_strategy));
+  const topics = new Map(value_pyramid.objective_topics.map(row => [row.objective_id, row]));
+  const workLink = (id: string) => <a className="section-brief-ref" href={`#section-work-${id}`}>{hierarchy.get(id)}</a>;
+  const pyramidTier = (title: string, rows: HierarchyRow[], parents: HierarchyRow[] = []) => !!rows.length && <>
+    <h3>{title}</h3><ul>{rows.map(row => <li key={row.id}>
+      <strong>{workLink(row.id)}</strong>
+      {row.parent_id && parents.some(parent => parent.id === row.parent_id) && <small>Supports: {workLink(row.parent_id)}</small>}
+    </li>)}</ul>
+  </>;
   const citation = active && !citationsSuspended ? citations.get(active) : null;
   const bullets = (values: string[]) => !!values.length && <ul>{values.map((item, i) => <li key={i}>{render(item)}</li>)}</ul>;
   const hierarchyList = (title: string, rows: HierarchyRow[]) => !!rows.length && <>
     <h3>{title}</h3><ul>{rows.map(row => <li key={row.id}>
-      <strong>{render(row.name)}</strong>
+      <strong id={`section-work-${row.id}`}>{render(row.name)}</strong>
       {row.parent_id === 'S' ? row.id.startsWith('O') && (row.strategy_focus || corporate_strategy) && <small>Supports: {row.strategy_focus
         ? plain(row.strategy_focus) : <a href="#section-corporate-strategy">Corporate strategy</a>}</small>
         : row.parent_id && hierarchy.has(row.parent_id) && <small>Supports: {hierarchy.get(row.parent_id)}</small>}
@@ -138,11 +146,18 @@ export function SectionBrief({ packet, labels, sellerRecommendations, citationsS
       </li>)}</ul>
       {recommendations}
     </section>}
-    {!!value_pyramid.objective_topics.length && <section><h2>{labels.pyramid}</h2>
-      <ul>{value_pyramid.objective_topics.map(row => <li key={row.objective_id}>
-        <strong>{render(row.topic)}</strong><p>{render(row.supporting_work)}</p><p>{render(row.product_scale)}</p>
-      </li>)}</ul>
-    </section>}
+    <section><h2>{labels.pyramid}</h2>
+      <h3>Objectives</h3>
+      {strategic_objectives.length ? <ul>{strategic_objectives.map(row => {
+        const topic = topics.get(row.id);
+        return <li key={row.id}><strong>{workLink(row.id)}</strong>
+          {topic?.supporting_work && <p>{render(topic.supporting_work)}</p>}
+          {topic?.product_scale && <p>{render(topic.product_scale)}</p>}
+        </li>;
+      })}</ul> : <p>No verified forward objectives.</p>}
+      {pyramidTier('Programmes', programmes, strategic_objectives)}
+      {pyramidTier('Initiatives', initiatives, programmes)}
+    </section>
     {!!gaps.length && <section><h2>Research gaps</h2><ul>{renderedGaps}</ul></section>}
     {citation && <aside id="section-brief-citation" className="section-brief-citation" aria-label={`Source ${citation.number}`}>
       <div><strong>Source {citation.number}</strong><button type="button" onClick={() => setActive(null)}>Close</button></div>

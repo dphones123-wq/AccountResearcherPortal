@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { BriefContent } from './BriefContent';
 
@@ -34,6 +34,27 @@ test('uses the legacy view for absent and unsupported packet versions', () => {
   rerender(<BriefContent pov={{ about, section_brief: { ...section_brief, version: 3 } }} personas={null} />);
   expect(container.innerHTML).toBe(legacy);
   expect(container.querySelector('[data-section-brief-version]')).toBeNull();
+});
+
+test('keeps organisational details and displays only verified objectives in the pyramid', () => {
+  const pov = {
+    section_brief,
+    org_structure: { structure_type: 'divisional', divisions: [{ name: 'Unit A' }, { name: 'Unit B' }] },
+    digital_products: [{ product: 'Account app' }],
+    executives: [{ name: 'Named executive' }],
+    technology_partnerships: [{ partner: 'Named partner' }],
+  };
+  render(<BriefContent pov={pov} personas={null}
+    valuePyramid={{ corporate_objectives: [{ objective: 'Unchecked legacy objective' }] }} />);
+  expect(screen.getAllByText('Organisational Structure').length).toBeGreaterThan(0);
+  for (const title of [/Digital Products/, /Key Executives/, /Technology Partnerships/]) {
+    fireEvent.click(screen.getByRole('button', { name: title }));
+  }
+  expect(screen.getByText('Account app')).toBeTruthy();
+  expect(screen.getByText('Named executive')).toBeTruthy();
+  expect(screen.getByText('Named partner')).toBeTruthy();
+  expect(screen.getByText('No verified forward objectives.')).toBeTruthy();
+  expect(screen.queryByText('Unchecked legacy objective')).toBeNull();
 });
 
 test('clears an open citation when the mobile actions sheet opens', () => {
@@ -99,8 +120,12 @@ test('renders the strategy focus and one reference per claim across the versione
   } }} personas={null} />);
   expect(screen.getByText('Supports: Digital self-service')).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Corporate strategy' }).getAttribute('href')).toBe('#section-corporate-strategy');
-  expect(screen.getByText('Platform rollout').closest('li')?.textContent).not.toContain('Supports:');
+  const whyAnything = screen.getByRole('heading', { name: 'Why Anything' }).closest('section')!;
+  expect(within(whyAnything).getByText('Platform rollout').closest('li')?.textContent).not.toContain('Supports:');
   expect(screen.getByText('Supports: Second objective')).toBeTruthy();
+  const pyramid = screen.getByRole('heading', { name: 'Value Pyramid' }).closest('section')!;
+  expect(within(pyramid).getByRole('link', { name: 'Linked rollout' }).getAttribute('href')).toBe('#section-work-P2');
+  expect(within(pyramid).getAllByRole('link', { name: 'Second objective' })).toHaveLength(2);
   expect(screen.getByText('Prototype with product managers')).toBeTruthy();
   expect(screen.getByText('Help standardise a design system')).toBeTruthy();
   expect(screen.getAllByText('Full strategy text')).toHaveLength(1);

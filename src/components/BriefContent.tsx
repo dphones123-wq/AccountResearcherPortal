@@ -1899,7 +1899,7 @@ function OrgStructureSection({ pov, market }: { pov: any; market?: string | null
   return (
     <Section title={L.section_org_structure} accent={SECTION_ACCENTS.about} defaultOpen={false} market={market}>
       {org.structure_summary && (
-        <p style={{ fontSize: 17, lineHeight: 1.75, color: COLORS.body, fontFamily: FONTS.sans, margin: '0 0 12px', fontWeight: 400 }}>
+        <p style={{ fontSize: 17, lineHeight: 1.75, color: COLORS.body, fontFamily: FONTS.sans, margin: '0 0 12px', fontWeight: 400, overflowWrap: 'anywhere' }}>
           {org.structure_summary}
         </p>
       )}
@@ -1913,7 +1913,7 @@ function OrgStructureSection({ pov, market }: { pov: any; market?: string | null
         </span>
       )}
       {meaningfulDivisions.length > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12, overflowWrap: 'anywhere' }}>
           {meaningfulDivisions.map((div: any, i: number) => (
             <div key={i} style={{
               borderLeft: `3px solid ${SECTION_ACCENTS.about}`,
@@ -3627,14 +3627,13 @@ export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole,
           .map((row: any, i: number) => <ProductItem key={i} product={row}
             citedRelevance={row.relevance ? renderRelevance(row.relevance) : undefined} />)
       } labels={{
-        about: labels.section_about, organisation: labels.section_org_structure, anything: labels.section_why_anything,
+        about: labels.section_about, organisation: 'Business structure', anything: labels.section_why_anything,
         now: labels.section_why_now, seller: labels.section_why_figma, pyramid: labels.section_value_pyramid,
         macro: labels.callout_macro_forces,
       }} /> : <>
       {/* 2. About */}
       <AboutSection pov={pov} sources={allSources} onCitationClick={onCitationClick} market={market} revenueHeadline={revenueHeadline} />
 
-      {/* 2.5. Organisational Structure */}
       <OrgStructureSection pov={pov} market={market} />
 
       {/* 3. Why Anything */}
@@ -3646,6 +3645,8 @@ export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole,
       {/* 5. Why Figma */}
       <WhyFigmaSection pov={pov} sources={allSources} onCitationClick={onCitationClick} market={market} />
       </>}
+
+      {sectionBrief && <OrgStructureSection pov={pov} market={market} />}
 
       {/* 5.5 Whitespace & Opportunity */}
       <WhitespaceSection pov={pov} market={market} />
