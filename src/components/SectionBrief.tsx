@@ -10,6 +10,12 @@ function displaySourceExcerpt(quote = '') {
 }
 
 type HierarchyRow = { id: string; name: string; parent_id: string | null; evidence?: string; strategy_focus?: string };
+function slideLabel(value: string, wordLimit: number) {
+  const words = value.replace(/\s*\[C\d+\]/gu, '').trim().split(/\s+/u);
+  const text = words.slice(0, wordLimit).join(' ').replace(/(?:\s+(?:and|or|of|for|the|to|by|with|across|through|in))+$/iu, '');
+  const label = text.length > 100 ? text.slice(0, 100).replace(/\s+\S*$/u, '') : text;
+  return label.replace(/[.:,;]+$/u, '') + (label === words.join(' ').replace(/[.:,;]+$/u, '') ? '' : '…');
+}
 type Citation = { claim_id: string; sources: { url: string; title: string; summary?: string;
   excerpts: { evidence_id: string; page?: number; quote?: string }[] }[] };
 type Section = {
@@ -100,13 +106,10 @@ export function SectionBrief({ packet, labels, sellerRecommendations, citationsS
   const hierarchy = new Map([...strategic_objectives, ...programmes, ...initiatives].map(row => [row.id, plain(row.name)]));
   if (corporate_strategy) hierarchy.set('S', plain(corporate_strategy));
   const topics = new Map(value_pyramid.objective_topics.map(row => [row.objective_id, row]));
-  const workLink = (id: string) => <a className="section-brief-ref" href={`#section-work-${id}`}>{hierarchy.get(id)}</a>;
-  const pyramidTier = (title: string, rows: HierarchyRow[], parents: HierarchyRow[] = []) => !!rows.length && <>
-    <h3>{title}</h3><ul>{rows.map(row => <li key={row.id}>
-      <strong>{workLink(row.id)}</strong>
-      {row.parent_id && parents.some(parent => parent.id === row.parent_id) && <small>Supports: {workLink(row.parent_id)}</small>}
-    </li>)}</ul>
-  </>;
+  const slideLink = (row: HierarchyRow, label = row.name, wordLimit = 8) => {
+    const refs = [...label.matchAll(/\[C\d+\]/gu)].map(match => match[0]).join(' ');
+    return <><a className="section-brief-ref" href={`#section-work-${row.id}`}>{slideLabel(label, wordLimit)}</a>{refs && <> {render(refs)}</>}</>;
+  };
   const citation = active && !citationsSuspended ? citations.get(active) : null;
   const bullets = (values: string[]) => !!values.length && <ul>{values.map((item, i) => <li key={i}>{render(item)}</li>)}</ul>;
   const hierarchyList = (title: string, rows: HierarchyRow[]) => !!rows.length && <>
@@ -146,17 +149,18 @@ export function SectionBrief({ packet, labels, sellerRecommendations, citationsS
       </li>)}</ul>
       {recommendations}
     </section>}
-    <section><h2>{labels.pyramid}</h2>
-      <h3>Objectives</h3>
-      {strategic_objectives.length ? <ul>{strategic_objectives.map(row => {
-        const topic = topics.get(row.id);
-        return <li key={row.id}><strong>{workLink(row.id)}</strong>
-          {topic?.supporting_work && <p>{render(topic.supporting_work)}</p>}
-          {topic?.product_scale && <p>{render(topic.product_scale)}</p>}
+    <section className="section-brief-pyramid"><h2>{labels.pyramid}</h2>
+      {strategic_objectives.length ? <ul>{strategic_objectives.slice(0, 5).map(objective => {
+        const linked = programmes.filter(row => row.parent_id === objective.id).slice(0, 2);
+        return <li key={objective.id}><strong>{slideLink(objective, topics.get(objective.id)?.topic || objective.name, 14)}</strong>
+          {!!linked.length && <ul>{linked.map(programme => {
+            const initiative = initiatives.find(row => row.parent_id === programme.id);
+            return <li key={programme.id}>{slideLink(programme)}
+              {initiative && <ul><li>{slideLink(initiative)}</li></ul>}
+            </li>;
+          })}</ul>}
         </li>;
       })}</ul> : <p>No verified forward objectives.</p>}
-      {pyramidTier('Programmes', programmes, strategic_objectives)}
-      {pyramidTier('Initiatives', initiatives, programmes)}
     </section>
     {!!gaps.length && <section><h2>Research gaps</h2><ul>{renderedGaps}</ul></section>}
     {citation && <aside id="section-brief-citation" className="section-brief-citation" aria-label={`Source ${citation.number}`}>

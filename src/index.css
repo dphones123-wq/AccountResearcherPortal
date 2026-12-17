@@ -11,6 +11,7 @@
 .section-brief h3 { font-weight: 650; margin-top: 12px; }
 .section-brief p + p { margin-top: 4px; }
 .section-brief ul { list-style: none; }
+.section-brief-pyramid ul ul { padding-inline-start: 16px; }
 .section-brief li { padding: 6px 0; }
 .section-brief li + li { border-top: 1px solid var(--brief-border-light); }
 .section-brief small { display: block; color: var(--brief-secondary); }

@@ -116,7 +116,10 @@ test('renders the strategy focus and one reference per claim across the versione
       why_now: { 'Internal commitments': [{ level_id: 'O1', trigger: cited, why_it_matters: cited }] },
       why_figma: [{ work_id: 'O1', evidence: cited, relevance: cited, hypothesis: cited }],
       research_gaps: [cited] },
-    value_pyramid: { objective_topics: [{ objective_id: 'O1', topic: cited, supporting_work: cited, product_scale: cited }] },
+    value_pyramid: { objective_topics: [{ objective_id: 'O1', topic: 'Short slide topic [C2]', supporting_work: cited, product_scale: cited }] },
+    source_trail: [...section_brief.source_trail, { claim_id: 'C2', sources: [{
+      title: 'Slide source', url: 'https://example.com/slide', excerpts: [],
+    }] }],
   } }} personas={null} />);
   expect(screen.getByText('Supports: Digital self-service')).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Corporate strategy' }).getAttribute('href')).toBe('#section-corporate-strategy');
@@ -125,7 +128,12 @@ test('renders the strategy focus and one reference per claim across the versione
   expect(screen.getByText('Supports: Second objective')).toBeTruthy();
   const pyramid = screen.getByRole('heading', { name: 'Value Pyramid' }).closest('section')!;
   expect(within(pyramid).getByRole('link', { name: 'Linked rollout' }).getAttribute('href')).toBe('#section-work-P2');
-  expect(within(pyramid).getAllByRole('link', { name: 'Second objective' })).toHaveLength(2);
+  expect(within(pyramid).getByRole('link', { name: 'Second objective' })).toBeTruthy();
+  expect(within(pyramid).getByRole('link', { name: 'Short slide topic' }).getAttribute('href')).toBe('#section-work-O1');
+  expect(within(pyramid).queryByText('Platform rollout')).toBeNull();
+  expect(within(pyramid).queryByText('A distinct claim')).toBeNull();
+  fireEvent.click(within(pyramid).getByRole('button', { name: 'Source 2' }));
+  expect(screen.getByRole('link', { name: 'Slide source' })).toBeTruthy();
   expect(screen.getByText('Prototype with product managers')).toBeTruthy();
   expect(screen.getByText('Help standardise a design system')).toBeTruthy();
   expect(screen.getAllByText('Full strategy text')).toHaveLength(1);
