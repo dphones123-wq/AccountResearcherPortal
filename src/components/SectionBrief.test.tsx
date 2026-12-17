@@ -112,7 +112,9 @@ test('renders the strategy focus and one reference per claim across the versione
         strategic_objectives: [{ id: 'O1', name: cited, parent_id: 'S', strategy_focus: 'Digital self-service' },
           { id: 'O2', name: 'Second objective', parent_id: 'S' }],
         programmes: [{ id: 'P1', name: 'Platform rollout', parent_id: 'S' },
-          { id: 'P2', name: 'Linked rollout', parent_id: 'O2' }] },
+          { id: 'P2', name: 'Linked rollout of the full customer platform across multiple regions and products',
+            slide_title: 'Linked rollout', parent_id: 'O2' }],
+        initiatives: [{ id: 'I1', name: 'Pilot rollout to the first market with manual review and reporting', parent_id: 'P2' }] },
       why_now: { 'Internal commitments': [{ level_id: 'O1', trigger: cited, why_it_matters: cited }] },
       why_figma: [{ work_id: 'O1', evidence: cited, relevance: cited, hypothesis: cited }],
       research_gaps: [cited] },
@@ -127,7 +129,12 @@ test('renders the strategy focus and one reference per claim across the versione
   expect(within(whyAnything).getByText('Platform rollout').closest('li')?.textContent).not.toContain('Supports:');
   expect(screen.getByText('Supports: Second objective')).toBeTruthy();
   const pyramid = screen.getByRole('heading', { name: 'Value Pyramid' }).closest('section')!;
+  const headings = within(pyramid).getAllByRole('heading').map(heading => heading.textContent);
+  expect(headings).toEqual(['Value Pyramid', 'Objectives', 'Programmes', 'Initiatives']);
   expect(within(pyramid).getByRole('link', { name: 'Linked rollout' }).getAttribute('href')).toBe('#section-work-P2');
+  expect(within(pyramid).getByRole('link', { name: '↳ Supports 2' }).getAttribute('href')).toBe('#section-work-O2');
+  expect(within(pyramid).getByRole('link', { name: '↳ Supports 2.1' }).getAttribute('href')).toBe('#section-work-P2');
+  expect(within(pyramid).getByRole('link', { name: 'Pilot rollout to the first market with manual review and reporting' })).toBeTruthy();
   expect(within(pyramid).getByRole('link', { name: 'Second objective' })).toBeTruthy();
   expect(within(pyramid).getByRole('link', { name: 'Short slide topic' }).getAttribute('href')).toBe('#section-work-O1');
   expect(within(pyramid).queryByText('Platform rollout')).toBeNull();
