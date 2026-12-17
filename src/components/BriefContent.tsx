@@ -6,6 +6,7 @@ import { servicesArrFloor, foundServiceTriggers } from '../lib/services-value';
 import { whitespaceTotalValue } from '../lib/whitespace-total';
 import { SELLER } from '../lib/deployment';
 import { mergeExecutives } from '../lib/exec-deep-dive';
+import { readSectionBrief, SectionBrief } from './SectionBrief';
 
 export type LabelKey =
   | 'section_icp_fit' | 'section_about' | 'section_org_structure'
@@ -1126,7 +1127,7 @@ function CitedProse({ text, sources, style, onCitationClick }: {
 /*  Citation snippet extraction                                        */
 /* ------------------------------------------------------------------ */
 
-function extractSnippet(distilledIntel: string | null | undefined, sourceUrl: string): string | null {
+function extractSnippet(distilledIntel: string | null | undefined, sourceUrl: string, singleClaim = false): string | null {
   if (!distilledIntel || !sourceUrl) return null;
 
   // distilled_intel uses [SOURCE: <url>] tags before each factual claim
@@ -1144,20 +1145,22 @@ function extractSnippet(distilledIntel: string | null | undefined, sourceUrl: st
       if (tagStart === -1) return null;
       const tagEnd = distilledIntel.indexOf(']', tagStart);
       if (tagEnd === -1 || tagEnd < shortIdx) return null;
-      return extractAroundTag(distilledIntel, tagStart, tagEnd + 1);
+      return extractAroundTag(distilledIntel, tagEnd + 1, singleClaim);
     } catch {
       return null;
     }
   }
 
-  return extractAroundTag(distilledIntel, tagIdx, tagIdx + tag.length);
+  return extractAroundTag(distilledIntel, tagIdx + tag.length, singleClaim);
 }
 
-function extractAroundTag(text: string, _tagStart: number, tagEnd: number): string | null {
+function extractAroundTag(text: string, tagEnd: number, singleClaim: boolean): string | null {
   // Grab the content after the tag until the next [SOURCE:] or section heading or 300 chars
-  const afterTag = text.slice(tagEnd).trimStart();
-  const nextTag = afterTag.search(/\[SOURCE:|^##\s/m);
-  const chunk = nextTag > 0 ? afterTag.slice(0, nextTag) : afterTag.slice(0, 400);
+  const raw = text.slice(tagEnd);
+  if (singleClaim && /^[ \t]*\r?\n\s*(?:[-*+•]|\d+\.)\s/u.test(raw)) return null;
+  const afterTag = raw.trimStart();
+  const nextTag = afterTag.search(singleClaim ? /\[SOURCE:|\r?\n/m : /\[SOURCE:|^##\s/m);
+  const chunk = nextTag >= 0 ? afterTag.slice(0, nextTag) : afterTag.slice(0, 400);
 
   // Split into sentences and take 2-3
   const sentences = chunk.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 10);
@@ -1896,7 +1899,7 @@ function OrgStructureSection({ pov, market }: { pov: any; market?: string | null
   return (
     <Section title={L.section_org_structure} accent={SECTION_ACCENTS.about} defaultOpen={false} market={market}>
       {org.structure_summary && (
-        <p style={{ fontSize: 17, lineHeight: 1.75, color: COLORS.body, fontFamily: FONTS.sans, margin: '0 0 12px', fontWeight: 400 }}>
+        <p style={{ fontSize: 17, lineHeight: 1.75, color: COLORS.body, fontFamily: FONTS.sans, margin: '0 0 12px', fontWeight: 400, overflowWrap: 'anywhere' }}>
           {org.structure_summary}
         </p>
       )}
@@ -1910,7 +1913,7 @@ function OrgStructureSection({ pov, market }: { pov: any; market?: string | null
         </span>
       )}
       {meaningfulDivisions.length > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12, overflowWrap: 'anywhere' }}>
           {meaningfulDivisions.map((div: any, i: number) => (
             <div key={i} style={{
               borderLeft: `3px solid ${SECTION_ACCENTS.about}`,
@@ -2113,7 +2116,10 @@ function WhyNowSection({ pov, sources, feedbackNode, onCitationClick, market }: 
 /*  Section: Why Figma                                                 */
 /* ------------------------------------------------------------------ */
 
-function ProductItem({ product, sources, onCitationClick }: { product: any; sources?: any[]; onCitationClick?: (i: number, src: any, e: React.MouseEvent) => void }) {
+function ProductItem({ product, sources, onCitationClick, citedRelevance }: {
+  product: any; sources?: any[]; onCitationClick?: (i: number, src: any, e: React.MouseEvent) => void;
+  citedRelevance?: React.ReactNode;
+}) {
   const name = product?.product || '';
   const relevance = product?.relevance || '';
 
@@ -2129,7 +2135,8 @@ function ProductItem({ product, sources, onCitationClick }: { product: any; sour
         {name}
       </div>
       {relevance && (
-        <CitedProse text={relevance} sources={sources} style={{ fontSize: 15, color: COLORS.secondary, lineHeight: 1.6, fontWeight: 400 }} onCitationClick={onCitationClick} />
+        citedRelevance ? <p>{citedRelevance}</p>
+          : <CitedProse text={relevance} sources={sources} style={{ fontSize: 15, color: COLORS.secondary, lineHeight: 1.6, fontWeight: 400 }} onCitationClick={onCitationClick} />
       )}
     </div>
   );
@@ -3567,13 +3574,16 @@ function SourcesSection({ pov, market }: { pov: any; market?: string | null }) {
 /*  Run History                                                        */
 /* ------------------------------------------------------------------ */
 
-export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole, market, revenueHeadline }: {
+export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole, market, revenueHeadline, citationsSuspended = false }: {
   pov: any; personas: any; hooksData?: any; valuePyramid?: any;
   userRole?: string;
   market?: string | null;
   revenueHeadline?: string | null;
+  citationsSuspended?: boolean;
 }) {
   const allSources = pov?.sources_used || [];
+  const sectionBrief = readSectionBrief(pov?.section_brief);
+  const labels = getLabels(market);
   void ProofPointsSection; // Retained but removed from render tree (2026-04-01 reframe)
 
   const [citationTooltip, setCitationTooltip] = useState<{
@@ -3598,6 +3608,10 @@ export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole,
 
   const onCitationClick = (i: number, src: any, e: React.MouseEvent) => handleCitationClick(i, src, e);
 
+  useEffect(() => {
+    if (citationsSuspended) setCitationTooltip(null);
+  }, [citationsSuspended]);
+
   return (
     <>
       {/* 1. ICP Fit (manager/admin only) */}
@@ -3605,10 +3619,21 @@ export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole,
         <IcpSection pov={pov} sources={allSources} onCitationClick={onCitationClick} market={market} />
       )}
 
+      {sectionBrief ? <SectionBrief packet={sectionBrief} citationsSuspended={citationsSuspended}
+        legacySources={allSources} legacyResearchGaps={pov?.research_gaps}
+        legacySnippet={url => extractSnippet(pov?.distilled_intel, url, true)} sellerRecommendations={renderRelevance =>
+        (pov?.why_figma?.primary_products ?? [])
+          .filter((row: any) => /^(?:Figma Make|(?:Figma )?Advisory Services|FAS)$/i.test(row?.product?.trim()))
+          .map((row: any, i: number) => <ProductItem key={i} product={row}
+            citedRelevance={row.relevance ? renderRelevance(row.relevance) : undefined} />)
+      } labels={{
+        about: labels.section_about, organisation: 'Business structure', anything: labels.section_why_anything,
+        now: labels.section_why_now, seller: labels.section_why_figma, pyramid: labels.section_value_pyramid,
+        macro: labels.callout_macro_forces,
+      }} /> : <>
       {/* 2. About */}
       <AboutSection pov={pov} sources={allSources} onCitationClick={onCitationClick} market={market} revenueHeadline={revenueHeadline} />
 
-      {/* 2.5. Organisational Structure */}
       <OrgStructureSection pov={pov} market={market} />
 
       {/* 3. Why Anything */}
@@ -3619,12 +3644,15 @@ export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole,
 
       {/* 5. Why Figma */}
       <WhyFigmaSection pov={pov} sources={allSources} onCitationClick={onCitationClick} market={market} />
+      </>}
+
+      {sectionBrief && <OrgStructureSection pov={pov} market={market} />}
 
       {/* 5.5 Whitespace & Opportunity */}
       <WhitespaceSection pov={pov} market={market} />
 
       {/* 6. Value Pyramid */}
-      <ValuePyramidSection pyramid={valuePyramid} market={market} />
+      {!sectionBrief && <ValuePyramidSection pyramid={valuePyramid} market={market} />}
 
       {/* 8. Digital Products */}
       <DigitalProductsSection pov={pov} market={market} />
@@ -3650,7 +3678,7 @@ export function BriefContent({ pov, personas, hooksData, valuePyramid, userRole,
       <SourcesSection pov={pov} market={market} />
 
       {/* Citation tooltip */}
-      {citationTooltip && (
+      {citationTooltip && !citationsSuspended && (
         <>
           <div style={{ position: 'fixed', inset: 0, zIndex: 999 }} onClick={() => setCitationTooltip(null)} />
           <CitationTooltip tooltip={citationTooltip} />
