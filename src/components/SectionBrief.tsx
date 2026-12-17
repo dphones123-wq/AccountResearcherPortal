@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 
 function displaySourceExcerpt(quote = '') {
-  return quote.replace(/[ \t]*(?:\[\d{1,3}\](?![ \t]+(?:[A-Z]{2,}\.?|(?:[A-Z][a-z]?\.)+[A-Za-z0-9.]*)[ \t]+(?:[A-Za-z]{2,8}[ \t]+)?\d+\b)[ \t]*)+/gu, (references, offset: number) => {
+  return quote.replace(/[ \t]*(?:\[\d{1,3}\][ \t]*)+/gu, (references, offset: number) => {
     const before = quote[offset - 1] ?? '';
     const after = quote[offset + references.length] ?? '';
     return /\S/u.test(before) && /\S/u.test(after) && !/[.,;:!?)]/u.test(after)

@@ -12,7 +12,8 @@ const section_brief = {
   version: 2, brief, value_pyramid: { objective_topics: [] },
   source_trail: [{ claim_id: 'C1', sources: [{ url: 'https://issuer.example/report', title: 'Issuer report',
     excerpts: [{ evidence_id: 'E1', page: 7, quote: 'Original report[10] [1]text' },
-      { evidence_id: 'E2', quote: 'Evidence [10] [1] cites [2025] UKSC 1 and [42] EWCA Civ 3.' }] }] }],
+      { evidence_id: 'E2', quote: 'Evidence [10] [1] cites [2025] UKSC 1.' },
+      { evidence_id: 'E3', quote: 'Profit rose.[1] FY 2025 guidance is unchanged.' }] }] }],
 };
 
 test('renders the versioned sections and opens a page-specific citation', () => {
@@ -22,7 +23,8 @@ test('renders the versioned sections and opens a page-specific citation', () => 
   expect(screen.getByRole('link', { name: 'Issuer report' }).getAttribute('href')).toBe('https://issuer.example/report');
   expect(screen.getByText('PDF page 7')).toBeTruthy();
   expect(screen.getByText('Original report text')).toBeTruthy();
-  expect(screen.getByText('Evidence cites [2025] UKSC 1 and [42] EWCA Civ 3.')).toBeTruthy();
+  expect(screen.getByText('Evidence cites [2025] UKSC 1.')).toBeTruthy();
+  expect(screen.getByText('Profit rose. FY 2025 guidance is unchanged.')).toBeTruthy();
 });
 
 test('uses the legacy view for absent and unsupported packet versions', () => {
