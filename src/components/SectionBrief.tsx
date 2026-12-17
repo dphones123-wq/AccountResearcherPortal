@@ -1,5 +1,14 @@
 import { Fragment, useEffect, useState } from 'react';
 
+function displaySourceExcerpt(quote = '') {
+  return quote.replace(/[ \t]*(?:\[\d+\][ \t]*)+/gu, (references, offset: number) => {
+    const before = quote[offset - 1] ?? '';
+    const after = quote[offset + references.length] ?? '';
+    return /\S/u.test(before) && /\S/u.test(after) && !/[.,;:!?)]/u.test(after)
+      && (/[ \t]/u.test(references) || /[\p{L}\p{N}]{2}/u.test(before + after)) ? ' ' : '';
+  });
+}
+
 type HierarchyRow = { id: string; name: string; parent_id: string | null; evidence?: string; strategy_focus?: string };
 type Citation = { claim_id: string; sources: { url: string; title: string; summary?: string;
   excerpts: { evidence_id: string; page?: number; quote?: string }[] }[] };
@@ -141,7 +150,7 @@ export function SectionBrief({ packet, labels, sellerRecommendations, citationsS
         <a href={sourceHref(source.url)} target="_blank" rel="noreferrer">{source.title}</a>
         {source.summary && <p><small>Summary: </small>{source.summary}</p>}
         {source.excerpts.map(excerpt => <blockquote key={excerpt.evidence_id}>
-          {excerpt.page && <small>PDF page {excerpt.page}</small>}{excerpt.quote}
+          {excerpt.page && <small>PDF page {excerpt.page}</small>}{displaySourceExcerpt(excerpt.quote)}
         </blockquote>)}
       </div>)}
     </aside>}

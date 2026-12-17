@@ -11,7 +11,7 @@ const brief = {
 const section_brief = {
   version: 2, brief, value_pyramid: { objective_topics: [] },
   source_trail: [{ claim_id: 'C1', sources: [{ url: 'https://issuer.example/report', title: 'Issuer report',
-    excerpts: [{ evidence_id: 'E1', page: 7, quote: 'Original report text' }] }] }],
+    excerpts: [{ evidence_id: 'E1', page: 7, quote: 'Original report[10] [1]text' }] }] }],
 };
 
 test('renders the versioned sections and opens a page-specific citation', () => {
