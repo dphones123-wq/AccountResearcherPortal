@@ -104,7 +104,7 @@ export function SectionBrief({ packet, labels, sellerRecommendations, citationsS
   const hierarchyList = (title: string, rows: HierarchyRow[]) => !!rows.length && <>
     <h3>{title}</h3><ul>{rows.map(row => <li key={row.id}>
       <strong>{render(row.name)}</strong>
-      {row.parent_id === 'S' ? (row.strategy_focus || corporate_strategy) && <small>Supports: {row.strategy_focus
+      {row.parent_id === 'S' ? row.id.startsWith('O') && (row.strategy_focus || corporate_strategy) && <small>Supports: {row.strategy_focus
         ? plain(row.strategy_focus) : <a href="#section-corporate-strategy">Corporate strategy</a>}</small>
         : row.parent_id && hierarchy.has(row.parent_id) && <small>Supports: {hierarchy.get(row.parent_id)}</small>}
       {row.evidence && <p>{render(row.evidence)}</p>}
